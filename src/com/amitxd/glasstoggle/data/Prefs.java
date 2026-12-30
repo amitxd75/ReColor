@@ -9,6 +9,7 @@ public final class Prefs {
     private static final String KEY_PAIRED = "adb_paired";
     private static final String KEY_AUTO_BOOT = "auto_boot";
     private static final String KEY_ANIM_LEVEL = "root_anim_level";
+    private static final String KEY_PERSIST_PIN = "root_persist_pin";
 
     private Prefs() {}
 
@@ -46,6 +47,14 @@ public final class Prefs {
 
     public static void setAnimLevel(Context ctx, int level) {
         sp(ctx).edit().putInt(KEY_ANIM_LEVEL, level).commit();
+    }
+
+    public static boolean isPersistPinEnabled(Context ctx) {
+        return sp(ctx).getBoolean(KEY_PERSIST_PIN, false);
+    }
+
+    public static void setPersistPinEnabled(Context ctx, boolean val) {
+        sp(ctx).edit().putBoolean(KEY_PERSIST_PIN, val).commit();
     }
 
     public static boolean getOpt(Context ctx, String key, boolean def) {

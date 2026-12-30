@@ -1,6 +1,8 @@
 package com.amitxd.glasstoggle.adb;
 
 import android.content.Context;
+import com.amitxd.glasstoggle.data.FeaturePinStore;
+import com.amitxd.glasstoggle.data.Prefs;
 import com.amitxd.glasstoggle.data.Tweak;
 import com.amitxd.glasstoggle.data.TweakCommands;
 import java.io.BufferedReader;
@@ -9,6 +11,7 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -40,6 +43,21 @@ public final class RootRunner {
         final StringBuilder sb = new StringBuilder();
         ShellResult res = execShell(true, "id\n", ROOT_CHECK_TIMEOUT_SEC, line -> sb.append(line).append('\n'));
         return !res.timedOut && res.exitCode == 0 && sb.toString().contains("uid=0");
+    }
+
+    public static int readAnimLevel() {
+        final StringBuilder sb = new StringBuilder();
+        ShellResult res = execShell(false, "getprop persist.sys.oplus.anim_level", ROOT_CHECK_TIMEOUT_SEC,
+                line -> {
+                    if (sb.length() == 0) sb.append(line.trim());
+                });
+        if (!res.timedOut && res.exitCode == 0) {
+            try {
+                int v = Integer.parseInt(sb.toString());
+                if (v >= 1 && v <= 3) return v;
+            } catch (NumberFormatException ignored) {}
+        }
+        return -1;
     }
 
     public static ShellResult execShell(boolean useRoot, String script, long timeoutSec, LogListener logger) {
@@ -131,8 +149,31 @@ public final class RootRunner {
             } else if (errCount[0] > 0) {
                 msg = errCount[0] + " error(s), " + okCount[0] + " succeeded (" + res.elapsedMs + "ms)";
             } else {
-                ok = true;
-                msg = (enable ? "Applied " : "Reset ") + okCount[0] + " item(s) in " + res.elapsedMs + "ms";
+                boolean persistPin = Prefs.isPersistPinEnabled(appCtx);
+                if (!enable || persistPin) {
+                    Set<String> pinFeatures = new LinkedHashSet<>();
+                    Set<String> unpinFeatures = new LinkedHashSet<>();
+                    boolean partial = onlyKeys != null;
+                    for (Tweak t : Tweak.allRootTweaks()) {
+                        if (partial && !onlyKeys.contains(t.prefKey)) continue;
+                        boolean on = enable && Prefs.getOpt(appCtx, t.prefKey, t.defaultEnabled);
+                        for (String f : t.features) {
+                            if (on) pinFeatures.add(f);
+                            else unpinFeatures.add(f);
+                        }
+                    }
+                    boolean pinOk = FeaturePinStore.syncPinned(
+                            appCtx, pinFeatures, unpinFeatures, !enable, logger);
+                    if (!pinOk) {
+                        msg = "Applied, but boot persistence update failed";
+                    } else {
+                        ok = true;
+                        msg = (enable ? "Applied & pinned " : "Reset ") + okCount[0] + " item(s) in " + res.elapsedMs + "ms";
+                    }
+                } else {
+                    ok = true;
+                    msg = "Applied " + okCount[0] + " item(s) in " + res.elapsedMs + "ms";
+                }
             }
             if (cb != null) cb.onDone(ok, msg);
         }).start();
@@ -145,6 +186,7 @@ public final class RootRunner {
                     ? "$ checking live device values (su)..."
                     : "$ checking live device values (no root)...");
             String script = "echo \"PROP:anim_level=$(getprop persist.sys.oplus.anim_level)\"\n"
+                    + "echo \"PROP:classic_anim_level=$(getprop persist.sys.oplus.classic_anim_level)\"\n"
                     + "echo \"SET:key_recent_style=$(settings get secure key_recent_style 2>/dev/null)\"\n"
                     + "content query --uri '" + Tweak.APP_FEATURE_URI + "' --projection featurename:parameters 2>&1\n";
 

@@ -30,7 +30,11 @@ public final class RootTweaksActivity extends Activity {
     private final StringBuilder logBuf = new StringBuilder();
     private final TextView[] animPills = new TextView[3];
     private final Set<String> dirtyKeys = new LinkedHashSet<>();
+    private int appliedAnimLevel = -1;
     private boolean animLevelDirty = false;
+    private boolean persistPinDirty = false;
+    private TextView launcherBadge;
+    private TextView sysuiBadge;
     private boolean busy = false;
     private boolean rootAvailable = false;
 
@@ -92,28 +96,32 @@ public final class RootTweaksActivity extends Activity {
                 22));
         col.addView(buildSystemPropsCard());
 
-        col.addView(ui.sectionHeader(
+        boolean pinOn = Prefs.isPersistPinEnabled(this);
+        LinearLayout launcherHeader = ui.sectionHeader(
                 "AppFeatureProvider · Launcher",
-                "Resets on reboot",
-                ui.warnColor,
-                ui.warnSoft,
-                22));
+                pinOn ? "Persists" : "Resets on reboot",
+                pinOn ? ui.okColor : ui.warnColor,
+                pinOn ? ui.okSoft : ui.warnSoft,
+                22);
+        launcherBadge = (TextView) launcherHeader.getChildAt(1);
+        col.addView(launcherHeader);
         col.addView(buildTweaksCard(Tweak.ROOT_LAUNCHER));
 
-        col.addView(ui.sectionHeader(
+        LinearLayout sysuiHeader = ui.sectionHeader(
                 "AppFeatureProvider · SystemUI",
-                "Resets on reboot",
-                ui.warnColor,
-                ui.warnSoft,
-                22));
+                pinOn ? "Persists" : "Resets on reboot",
+                pinOn ? ui.okColor : ui.warnColor,
+                pinOn ? ui.okSoft : ui.warnSoft,
+                22);
+        sysuiBadge = (TextView) sysuiHeader.getChildAt(1);
+        col.addView(sysuiHeader);
         col.addView(buildTweaksCard(Tweak.ROOT_SYSTEMUI));
 
         col.addView(ui.noteCard(
                 "Notes",
-                "• Related flags are grouped into single toggles for cleaner control.\n"
-                        + "• Apply only writes the toggles you changed; if none are changed, it applies all selected toggles.\n"
-                        + "• System properties (persist.*) survive reboots even after losing temporary root.\n"
-                        + "• AppFeatureProvider rows live in /data/system/config_feature.db and are rebuilt on boot by ColorOS."));
+                "• Persist pinned is opt-in (off by default) for safety.\n"
+                        + "• When ON, Apply pins enabled flags in config_feature.db via SQLite triggers and sets persist.sys.oplus.classic_anim_level = 1 so everything survives reboots without root or Wireless ADB.\n"
+                        + "• Reset always removes persistence triggers, clears classic_anim_level, and restores anim_level = 3."));
 
         scroll.addView(col);
         root.addView(scroll);
@@ -179,9 +187,9 @@ public final class RootTweaksActivity extends Activity {
             pill.setOnClickListener(v -> {
                 if (Prefs.getAnimLevel(this) != lvl) {
                     Prefs.setAnimLevel(this, lvl);
-                    animLevelDirty = true;
-                    updateApplyLabel();
                 }
+                animLevelDirty = (appliedAnimLevel <= 0 || lvl != appliedAnimLevel);
+                updateApplyLabel();
                 refreshAnimPills();
             });
             animPills[i] = pill;
@@ -189,6 +197,18 @@ public final class RootTweaksActivity extends Activity {
         }
         levelRow.addView(pills);
         card.addView(levelRow);
+        card.addView(ui.cosDivider());
+        card.addView(ui.toggleRow(
+                "Enable persist pinned",
+                "config_feature.db triggers + classic_anim_level = 1",
+                "Optional. Keeps enabled flags & SystemUI blur after reboot without root or Wireless ADB.",
+                Prefs.isPersistPinEnabled(this), 15, 14,
+                (btn, isChecked) -> {
+                    Prefs.setPersistPinEnabled(this, isChecked);
+                    persistPinDirty = true;
+                    updatePersistBadges(isChecked);
+                    updateApplyLabel();
+                }, null, null));
         refreshAnimPills();
         return card;
     }
@@ -209,8 +229,24 @@ public final class RootTweaksActivity extends Activity {
         return card;
     }
 
+    private void updatePersistBadges(boolean pinOn) {
+        String label = pinOn ? "Persists" : "Resets on reboot";
+        int fg = pinOn ? ui.okColor : ui.warnColor;
+        int bg = pinOn ? ui.okSoft : ui.warnSoft;
+        if (launcherBadge != null) {
+            launcherBadge.setText(label);
+            launcherBadge.setTextColor(fg);
+            launcherBadge.setBackground(ui.pillBackground(bg));
+        }
+        if (sysuiBadge != null) {
+            sysuiBadge.setText(label);
+            sysuiBadge.setTextColor(fg);
+            sysuiBadge.setBackground(ui.pillBackground(bg));
+        }
+    }
+
     private void updateApplyLabel() {
-        int count = dirtyKeys.size() + (animLevelDirty ? 1 : 0);
+        int count = dirtyKeys.size() + (animLevelDirty ? 1 : 0) + (persistPinDirty ? 1 : 0);
         applyBtn.setText(count > 0 ? "Apply (" + count + ")" : "Apply");
     }
 
@@ -259,7 +295,17 @@ public final class RootTweaksActivity extends Activity {
     private void detectRoot() {
         new Thread(() -> {
             boolean ok = RootRunner.isRootAvailable();
-            runOnUiThread(() -> updateStatusUi(ok));
+            int liveAnim = RootRunner.readAnimLevel();
+            runOnUiThread(() -> {
+                updateStatusUi(ok);
+                if (liveAnim >= 1 && liveAnim <= 3) {
+                    appliedAnimLevel = liveAnim;
+                    if (!animLevelDirty) {
+                        Prefs.setAnimLevel(this, liveAnim);
+                        refreshAnimPills();
+                    }
+                }
+            });
         }).start();
     }
 
@@ -270,7 +316,21 @@ public final class RootTweaksActivity extends Activity {
         setBusy(true);
         ui.showAnimated(feedback, "Checking live values…", ui.textSecondary);
         RootRunner.verifyLiveAsync(
-                line -> runOnUiThread(() -> appendLog(line)),
+                line -> runOnUiThread(() -> {
+                    appendLog(line);
+                    if (line.startsWith("[PROP] anim_level=")) {
+                        try {
+                            int v = Integer.parseInt(line.substring("[PROP] anim_level=".length()).trim());
+                            if (v >= 1 && v <= 3) {
+                                appliedAnimLevel = v;
+                                if (!animLevelDirty) {
+                                    Prefs.setAnimLevel(this, v);
+                                    refreshAnimPills();
+                                }
+                            }
+                        } catch (NumberFormatException ignored) {}
+                    }
+                }),
                 (ok, msg) -> runOnUiThread(() -> {
                     setBusy(false);
                     ui.showAnimated(feedback, msg, ok ? ui.okColor : ui.errColor);
@@ -279,9 +339,9 @@ public final class RootTweaksActivity extends Activity {
 
     private void runRoot(boolean enable) {
         if (busy) return;
-        final boolean hasDirty = enable && (!dirtyKeys.isEmpty() || animLevelDirty);
+        final boolean hasDirty = enable && !persistPinDirty && (!dirtyKeys.isEmpty() || animLevelDirty);
         final Set<String> keysToRun = hasDirty ? new LinkedHashSet<>(dirtyKeys) : null;
-        final boolean includeAnim = !hasDirty || animLevelDirty;
+        final boolean includeAnim = !hasDirty || animLevelDirty || persistPinDirty;
 
         logBuf.setLength(0);
         logText.setText("");
@@ -306,8 +366,14 @@ public final class RootTweaksActivity extends Activity {
                     (doneOk, msg) -> runOnUiThread(() -> {
                         setBusy(false);
                         if (doneOk) {
+                            if (includeAnim) {
+                                appliedAnimLevel = enable ? Prefs.getAnimLevel(this) : 3;
+                                Prefs.setAnimLevel(this, appliedAnimLevel);
+                                animLevelDirty = false;
+                                refreshAnimPills();
+                            }
+                            persistPinDirty = false;
                             dirtyKeys.clear();
-                            animLevelDirty = false;
                             updateApplyLabel();
                         }
                         ui.showAnimated(feedback, msg, doneOk ? ui.okColor : ui.errColor);

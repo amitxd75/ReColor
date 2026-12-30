@@ -42,6 +42,11 @@ public final class TweakCommands {
                 + checkOutput("DEL", key);
     }
 
+    static String putSystem(String key, String value) {
+        return "out=$(settings put system " + key + " " + value + " 2>&1); rc=$?\n"
+                + checkOutput("SET", key + " = " + value);
+    }
+
     public static String buildAdbCommand(Context ctx, boolean enable) {
         StringBuilder sb = new StringBuilder();
         for (Tweak t : Tweak.ALL) {
@@ -64,10 +69,20 @@ public final class TweakCommands {
                 .append(enable ? (partial ? "apply-changed" : "apply-all") : "reset")
                 .append("\"\n");
 
+        boolean persistPin = Prefs.isPersistPinEnabled(ctx);
         if (!partial || includeAnimLevel || !enable) {
             int level = enable ? Prefs.getAnimLevel(ctx) : 3;
             sb.append("out=$(setprop persist.sys.oplus.anim_level ").append(level).append(" 2>&1); rc=$?\n");
             sb.append(checkOutput("PROP", "persist.sys.oplus.anim_level = " + level)).append('\n');
+            if (enable && persistPin) {
+                sb.append("out=$(setprop persist.sys.oplus.classic_anim_level 1 2>&1); rc=$?\n");
+                sb.append(checkOutput("PROP", "persist.sys.oplus.classic_anim_level = 1")).append('\n');
+            } else if (!enable) {
+                sb.append("out=$(setprop persist.sys.oplus.classic_anim_level \"\" 2>&1); rc=$?\n");
+                sb.append(checkOutput("DEL", "persist.sys.oplus.classic_anim_level")).append('\n');
+            }
+            launcher = true;
+            sysui = true;
         }
 
         Tweak[][] groups = {Tweak.ROOT_LAUNCHER, Tweak.ROOT_SYSTEMUI};

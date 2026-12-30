@@ -180,6 +180,16 @@ public final class Tweak {
                     },
                     "Dynamic blur on volume slider and PIN unlock screen.",
                     false,
+                    true),
+            appFeatures("root_notif_lightfeature",
+                    "Capsule & notification rim",
+                    new String[]{"com.oplus.systemui.enable_lightfeature_notificationshade"},
+                    "Subtle white rim highlight, inner shadow, and translucent card tint on capsule & shade.",
+                    true,
+                    TweakCommands.putSystem("system_material_stroke_enable", "1"),
+                    null,
+                    false,
+                    true,
                     true)
     };
 
