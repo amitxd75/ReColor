@@ -112,7 +112,7 @@ public final class Tweak {
                     "Wallpaper app-open blur",
                     "animationBlurrySwitch = 1",
                     "Blurs wallpaper while apps open and close.",
-                    false,
+                    true,
                     "settings put system animationBlurrySwitch 1",
                     "settings put system animationBlurrySwitch 0"),
             adb("opt_reload_ui",

@@ -35,7 +35,7 @@ Download the latest APK from [Releases](https://github.com/amitxd75/ReColor/rele
 - Live Alerts blur (`debug.systemui.anim_level = 1`)
 - Material blur (`system_material_blur_enable = 1`)
 - Window blurs (`disable_window_blurs = 0`)
-- Wallpaper app-open blur (`animationBlurrySwitch = 1`, off by default)
+- Wallpaper app-open blur (`animationBlurrySwitch = 1`, default on)
 - SystemUI reload (`am crash com.android.systemui`)
 
 </details>

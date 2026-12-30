@@ -212,6 +212,16 @@ public final class UiTheme {
         return card;
     }
 
+    private TextView logAction(String label, int color) {
+        TextView tv = text(label, 12.5f, color, medium());
+        tv.setPadding(dp(10), dp(8), dp(10), dp(8));
+        tv.setClickable(true);
+        tv.setFocusable(true);
+        int rip = dark ? Color.parseColor("#25FFFFFF") : Color.parseColor("#14000000");
+        tv.setBackground(new RippleDrawable(ColorStateList.valueOf(rip), null, roundRect(Color.WHITE, dp(8))));
+        return tv;
+    }
+
     public LinearLayout logCard(TextView[] outLog, Runnable onClear) {
         LinearLayout card = cosCard();
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
@@ -223,8 +233,8 @@ public final class UiTheme {
         LinearLayout header = new LinearLayout(activity);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(16), dp(10), dp(16), dp(8));
-        header.addView(text("Output", 12, textSecondary, medium()),
+        header.setPadding(dp(16), dp(4), dp(8), dp(4));
+        header.addView(text("Output", 12.5f, textSecondary, medium()),
                 new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         View divider = cosDivider();
@@ -235,8 +245,7 @@ public final class UiTheme {
         log.setTextIsSelectable(true);
         if (outLog != null) outLog[0] = log;
 
-        TextView toggle = text("Hide", 12, textSecondary, medium());
-        toggle.setPadding(dp(8), dp(2), dp(10), dp(2));
+        TextView toggle = logAction("Hide", textSecondary);
         toggle.setOnClickListener(v -> {
             boolean open = log.getVisibility() == View.VISIBLE;
             log.setVisibility(open ? View.GONE : View.VISIBLE);
@@ -245,8 +254,7 @@ public final class UiTheme {
         });
         header.addView(toggle);
 
-        TextView copy = text("Copy", 12, textSecondary, medium());
-        copy.setPadding(dp(8), dp(2), dp(10), dp(2));
+        TextView copy = logAction("Copy", textSecondary);
         copy.setOnClickListener(v -> {
             ClipboardManager cm = (ClipboardManager) activity.getSystemService(Context.CLIPBOARD_SERVICE);
             if (cm != null && log.getText() != null) {
@@ -261,15 +269,15 @@ public final class UiTheme {
         });
         header.addView(copy);
 
-        TextView clear = text("Clear", 12, accent, medium());
-        clear.setPadding(dp(8), dp(2), dp(2), dp(2));
+        TextView clear = logAction("Clear", accent);
         clear.setOnClickListener(v -> {
+            if (onClear != null) onClear.run();
             log.setText("");
             log.setVisibility(View.VISIBLE);
             divider.setVisibility(View.VISIBLE);
             toggle.setText("Hide");
+            card.animate().cancel();
             card.setVisibility(View.GONE);
-            if (onClear != null) onClear.run();
         });
         header.addView(clear);
         card.addView(header);
