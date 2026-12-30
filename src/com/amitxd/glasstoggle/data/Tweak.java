@@ -83,7 +83,7 @@ public final class Tweak {
             adb("opt_gauss",
                     "Gaussian blur",
                     "debug.systemui.gaussblur_level = 1",
-                    "Frosted blur behind Control Center and notifications.",
+                    "Frosted blur behind Control Center and notifications (default empty / -1, resets on reboot).",
                     true,
                     "setprop debug.systemui.gaussblur_level 1",
                     "setprop debug.systemui.gaussblur_level -1"),

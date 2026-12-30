@@ -120,8 +120,9 @@ public final class RootTweaksActivity extends Activity {
         col.addView(ui.noteCard(
                 "Notes",
                 "• Persist pinned is opt-in (off by default) for safety.\n"
-                        + "• When ON, Apply pins enabled flags in config_feature.db via SQLite triggers and sets persist.sys.oplus.classic_anim_level = 1 so everything survives reboots without root or Wireless ADB.\n"
-                        + "• Reset always removes persistence triggers, clears classic_anim_level, and restores anim_level = 3."));
+                        + "• When ON, Apply pins enabled AppFeatureProvider flags in config_feature.db via SQLite triggers so they survive reboots without root.\n"
+                        + "• debug.systemui.gaussblur_level is left to ADB tweaks / BootReceiver to avoid breaking QS animations.\n"
+                        + "• Reset drops persistence triggers first, then removes all flags and restores anim_level = 3."));
 
         scroll.addView(col);
         root.addView(scroll);
@@ -199,9 +200,20 @@ public final class RootTweaksActivity extends Activity {
         card.addView(levelRow);
         card.addView(ui.cosDivider());
         card.addView(ui.toggleRow(
+                "Unlock animation transition",
+                "persist.debug.new_unlock_anim",
+                "Controls ColorOS launcher's new unlock transition animation (persists on reboot).",
+                Prefs.isNewUnlockAnimEnabled(this), 15, 14,
+                (btn, isChecked) -> {
+                    Prefs.setNewUnlockAnimEnabled(this, isChecked);
+                    animLevelDirty = true;
+                    updateApplyLabel();
+                }, null, null));
+        card.addView(ui.cosDivider());
+        card.addView(ui.toggleRow(
                 "Enable persist pinned",
-                "config_feature.db triggers + classic_anim_level = 1",
-                "Optional. Keeps enabled flags & SystemUI blur after reboot without root or Wireless ADB.",
+                "config_feature.db SQLite triggers",
+                "Optional. Keeps enabled AppFeatureProvider flags after reboot without root. Blur props still use Wireless ADB on boot.",
                 Prefs.isPersistPinEnabled(this), 15, 14,
                 (btn, isChecked) -> {
                     Prefs.setPersistPinEnabled(this, isChecked);

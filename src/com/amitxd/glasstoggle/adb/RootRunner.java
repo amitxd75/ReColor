@@ -128,6 +128,9 @@ public final class RootRunner {
             final int[] errCount = {0};
             final int[] okCount = {0};
             emit(logger, enable ? "$ applying root tweaks..." : "$ resetting root tweaks...");
+            if (!enable) {
+                FeaturePinStore.syncPinned(appCtx, null, null, true, logger);
+            }
             String script = TweakCommands.buildRootCommand(appCtx, onlyKeys, includeAnimLevel, enable);
             ShellResult res = execShell(true, script, APPLY_TIMEOUT_SEC, line -> {
                 if (line.startsWith("[ERR]")) errCount[0]++;
@@ -150,29 +153,29 @@ public final class RootRunner {
                 msg = errCount[0] + " error(s), " + okCount[0] + " succeeded (" + res.elapsedMs + "ms)";
             } else {
                 boolean persistPin = Prefs.isPersistPinEnabled(appCtx);
-                if (!enable || persistPin) {
+                if (enable && persistPin) {
                     Set<String> pinFeatures = new LinkedHashSet<>();
                     Set<String> unpinFeatures = new LinkedHashSet<>();
                     boolean partial = onlyKeys != null;
                     for (Tweak t : Tweak.allRootTweaks()) {
                         if (partial && !onlyKeys.contains(t.prefKey)) continue;
-                        boolean on = enable && Prefs.getOpt(appCtx, t.prefKey, t.defaultEnabled);
+                        boolean on = Prefs.getOpt(appCtx, t.prefKey, t.defaultEnabled);
                         for (String f : t.features) {
                             if (on) pinFeatures.add(f);
                             else unpinFeatures.add(f);
                         }
                     }
                     boolean pinOk = FeaturePinStore.syncPinned(
-                            appCtx, pinFeatures, unpinFeatures, !enable, logger);
+                            appCtx, pinFeatures, unpinFeatures, false, logger);
                     if (!pinOk) {
                         msg = "Applied, but boot persistence update failed";
                     } else {
                         ok = true;
-                        msg = (enable ? "Applied & pinned " : "Reset ") + okCount[0] + " item(s) in " + res.elapsedMs + "ms";
+                        msg = "Applied & pinned " + okCount[0] + " item(s) in " + res.elapsedMs + "ms";
                     }
                 } else {
                     ok = true;
-                    msg = "Applied " + okCount[0] + " item(s) in " + res.elapsedMs + "ms";
+                    msg = (enable ? "Applied " : "Reset ") + okCount[0] + " item(s) in " + res.elapsedMs + "ms";
                 }
             }
             if (cb != null) cb.onDone(ok, msg);

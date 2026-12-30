@@ -93,8 +93,9 @@ public final class AdbTweaksActivity extends Activity {
 
         col.addView(ui.noteCard(
                 "How ADB tweaks persist",
-                "• debug.* properties reset on reboot, so keep \"Auto-apply on reboot\" enabled on the home screen.\n"
-                        + "• settings keys (material blur, window blur) stay saved across reboots.\n"
+                "• debug.systemui.gaussblur_level defaults to empty (-1), falling back to persist.sys.oplus.anim_level (3 = low blur).\n"
+                        + "• debug.* properties reset on reboot, so keep \"Auto-apply on reboot\" enabled on the home screen — or set persist.sys.oplus.anim_level = 1 or 2 in Root tweaks for reboot-persistent blur without ADB.\n"
+                        + "• settings keys (material blur, window blur, wallpaper blur) stay saved across reboots.\n"
                         + "• Wireless debugging turns off automatically right after each run."));
 
         scroll.addView(col);

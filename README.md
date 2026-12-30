@@ -8,7 +8,7 @@ Download the latest APK from [Releases](https://github.com/amitxd75/ReColor/rele
 > - Tested on **ColorOS 17 / Android 17** (`RMX5070`, arm64). Other devices or OEM skins may ignore flags or behave differently.
 > - Applying/resetting restarts **SystemUI** (and **Launcher** for launcher tweaks), so your screen will flicker briefly.
 > - By default, `AppFeatureProvider` flags reset on reboot (ColorOS rebuilds `/data/system/config_feature.db` on every boot).
-> - **Optional — Enable persist pinned (root once):** OFF by default. When enabled, ReColor stages `config_feature.db`, backs it up once to `/data/system/config_feature.db.recolor_bak`, installs SQLite triggers (`recolor_pinned`) after `PRAGMA integrity_check`, and sets `persist.sys.oplus.classic_anim_level = 1` so enabled flags and SystemUI blur survive reboots **without root or Wireless ADB**.
+> - **Optional — Enable persist pinned (root once):** OFF by default. When enabled, ReColor stages `config_feature.db`, backs it up once to `/data/system/config_feature.db.recolor_bak`, and installs SQLite triggers (`recolor_pinned`) after `PRAGMA integrity_check` so enabled `AppFeatureProvider` flags survive reboots **without root**. For persistent SystemUI blur without Wireless ADB, use `persist.sys.oplus.anim_level = 1` or `2`.
 > - This app does **not** install LSPosed or modify `/system` / `/vendor`. Everything it writes is reversible via **Reset** or restoring the backup.
 
 ## Is it permanent? (What survives a reboot)
@@ -23,7 +23,7 @@ Download the latest APK from [Releases](https://github.com/amitxd75/ReColor/rele
 | `animationBlurrySwitch` | `settings system` | **Yes** | No (ADB) |
 | `key_recent_style` | `settings secure` | **Yes** | No (ADB) |
 | `persist.sys.oplus.anim_level` | `persist.*` prop | **Yes** (even after losing temp root) | **Yes** |
-| `persist.sys.oplus.classic_anim_level` | `persist.*` prop | **Yes** (when **Enable persist pinned** is ON) | **Yes** |
+| `persist.debug.new_unlock_anim` | `persist.debug.*` prop | **Yes** | **Yes** |
 | `AppFeatureProvider` flags | `/data/system/config_feature.db` | **No** by default · **Yes** with **Enable persist pinned** | **Yes** (once if pinned) |
 
 ## What it does
@@ -47,7 +47,8 @@ Download the latest APK from [Releases](https://github.com/amitxd75/ReColor/rele
 
 - **System properties (persists on reboot):**
   - Animation level (`persist.sys.oplus.anim_level` = `1` flagship / `2` balanced + lockscreen album-art blur / `3` stock)
-  - Enable persist pinned *(optional, off by default)* — pins enabled `AppFeatureProvider` flags via SQLite triggers in `config_feature.db` and sets `persist.sys.oplus.classic_anim_level = 1` for reboot-persistent SystemUI blur & Live Alerts
+  - Unlock animation transition (`persist.debug.new_unlock_anim`, default `true`)
+  - Enable persist pinned *(optional, off by default)* — pins enabled `AppFeatureProvider` flags via SQLite triggers in `config_feature.db` so they survive reboots without root
 - **AppFeatureProvider · Launcher:**
   - Stacked Recents (`com.android.launcher.support_stack_recents` + `key_recent_style = stacked`, default on)
   - Launcher blur (`com.oplus.blur.support_upgrade_anim_material_blur` + `com.android.launcher.support_dynamic_blur`)
@@ -77,7 +78,7 @@ Download the latest APK from [Releases](https://github.com/amitxd75/ReColor/rele
 4. **Root:** allow **ReColor** in KernelSU Manager (or Magisk). ReColor will automatically hide ADB setup and run tweaks directly via `su`. Open **View root tweaks**, pick what you want, and tap **Apply** (or **Check** to inspect live values).
 
 ## How to revert everything
-- **In-app (recommended):** Tap **Reset** in **ADB tweaks** and **Reset** in **Root tweaks**. Root Reset always removes SQLite persistence triggers, clears `persist.sys.oplus.classic_anim_level`, resets `persist.sys.oplus.anim_level` to stock `3`, and restarts Launcher + SystemUI.
+- **In-app (recommended):** Tap **Reset** in **ADB tweaks** and **Reset** in **Root tweaks**. Root Reset drops SQLite persistence triggers *before* deleting flags, clears `persist.debug.new_unlock_anim` and `persist.sys.oplus.classic_anim_level`, resets `persist.sys.oplus.anim_level` to stock `3`, and restarts Launcher + SystemUI.
 - **Manual DB restore (if needed via root ADB):**
   ```sh
   su -c '
