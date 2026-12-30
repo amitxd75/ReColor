@@ -9,7 +9,7 @@ KS="${KEYSTORE:-$HOME/.android/debug.keystore}"
 KS_PASS="${KEYSTORE_PASS:-android}"
 MANIFEST_VER="$(grep -oE 'android:versionName="[^"]+"' AndroidManifest.xml | cut -d'"' -f2)"
 VERSION="${VERSION:-$MANIFEST_VER}"
-OUT_APK="GlassToggle-v${VERSION}.apk"
+OUT_APK="ReColor-v${VERSION}.apk"
 
 CP="$PLAT:libs/jars/libadb.jar:libs/jars/spake2.jar:libs/jars/conscrypt.jar:libs/jars/bcprov.jar"
 

@@ -6,7 +6,7 @@ import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.provider.Settings;
 import com.amitxd.glasstoggle.data.Prefs;
-import com.amitxd.glasstoggle.data.Tweak;
+import com.amitxd.glasstoggle.data.TweakCommands;
 import io.github.muntashirakon.adb.AdbPairingRequiredException;
 import java.util.Locale;
 import java.util.concurrent.CountDownLatch;
@@ -26,6 +26,10 @@ public final class GlassRunner {
 
     public interface ProgressListener {
         void onStep(String step);
+    }
+
+    public interface OutputListener {
+        void onOutput(String line);
     }
 
     private GlassRunner() {}
@@ -101,19 +105,41 @@ public final class GlassRunner {
 
     public static void applyAsync(final Context ctx, final boolean enable, final boolean exitAfter,
                                   final ProgressListener progress, final Callback cb) {
+        applyAsync(ctx, enable, exitAfter, progress, null, cb);
+    }
+
+    public static void applyAsync(final Context ctx, final boolean enable, final boolean exitAfter,
+                                  final ProgressListener progress, final OutputListener output,
+                                  final Callback cb) {
         final Context appCtx = ctx.getApplicationContext();
         new Thread(() -> {
             boolean ok = false;
             String msg;
             boolean turnedOnWifiAdb = false;
-            boolean autoDev = Prefs.isAutoDevEnabled(appCtx);
             AdbManager mgr = null;
             try {
-                if (hasWriteSecure(appCtx)) {
-                    if (autoDev && Settings.Global.getInt(appCtx.getContentResolver(), "development_settings_enabled", 0) == 0) {
-                        step(progress, "Turning Developer options on…");
-                        Settings.Global.putInt(appCtx.getContentResolver(), "development_settings_enabled", 1);
+                if (RootRunner.isRootAvailable()) {
+                    step(progress, enable ? "Applying via root…" : "Resetting via root…");
+                    String cmd = TweakCommands.buildAdbCommand(appCtx, enable);
+                    if (output != null) output.onOutput("$ su -c " + cmd);
+                    RootRunner.ShellResult res = RootRunner.execShell(true, cmd + "\n", 15, line -> {
+                        if (output != null) output.onOutput(line);
+                    });
+                    if (res.timedOut) {
+                        throw new IllegalStateException("su timed out");
                     }
+                    if (res.exitCode != 0) {
+                        throw new IllegalStateException("su exited with code " + res.exitCode);
+                    }
+                    Prefs.setBootTargetEnabled(appCtx, enable);
+                    ok = true;
+                    msg = enable ? "Enabled via root • SystemUI restarting" : "Disabled via root • SystemUI restarting";
+                    if (cb != null) cb.onDone(ok, msg);
+                    if (exitAfter) System.exit(0);
+                    return;
+                }
+
+                if (hasWriteSecure(appCtx)) {
                     if (Settings.Global.getInt(appCtx.getContentResolver(), "adb_wifi_enabled", 0) == 0) {
                         step(progress, "Turning Wireless debugging on…");
                         Settings.Global.putInt(appCtx.getContentResolver(), "adb_wifi_enabled", 1);
@@ -136,8 +162,15 @@ public final class GlassRunner {
                     step(progress, "Granting permissions…");
                     mgr.execShell(bootstrapCommand(appCtx.getPackageName()));
                 }
+                String cmd = TweakCommands.buildAdbCommand(appCtx, enable);
+                if (output != null) output.onOutput("$ " + cmd);
                 step(progress, enable ? "Applying selected tweaks…" : "Resetting selected tweaks…");
-                mgr.execShell(Tweak.buildCommand(appCtx, enable));
+                String out = mgr.execShell(cmd);
+                if (output != null && out != null && !out.trim().isEmpty()) {
+                    for (String line : out.trim().split("\\r?\\n")) {
+                        if (!line.trim().isEmpty()) output.onOutput(line.trim());
+                    }
+                }
                 Prefs.setBootTargetEnabled(appCtx, enable);
                 ok = true;
                 msg = enable ? "Enabled • SystemUI restarting" : "Disabled • SystemUI restarting";
@@ -155,12 +188,6 @@ public final class GlassRunner {
                 if (turnedOnWifiAdb && hasWriteSecure(appCtx)) {
                     step(progress, "Turning Wireless debugging off…");
                     try { Settings.Global.putInt(appCtx.getContentResolver(), "adb_wifi_enabled", 0); } catch (Throwable ignored) {}
-                }
-                if (autoDev && hasWriteSecure(appCtx)) {
-                    step(progress, "Turning Developer options off…");
-                    try {
-                        Settings.Global.putInt(appCtx.getContentResolver(), "development_settings_enabled", 0);
-                    } catch (Throwable ignored) {}
                 }
             }
             if (cb != null) cb.onDone(ok, msg);

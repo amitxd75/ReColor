@@ -38,7 +38,7 @@ public final class PairingReplyReceiver extends BroadcastReceiver {
 
         Notification notif = new Notification.Builder(ctx, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_qs_glass)
-                .setContentTitle("Glass Toggle pairing")
+                .setContentTitle("ReColor pairing")
                 .setContentText("Tap \"Enter pairing code\" once Wireless debugging dialog is open")
                 .setOngoing(true)
                 .addAction(action)
@@ -83,10 +83,10 @@ public final class PairingReplyReceiver extends BroadcastReceiver {
         }
 
         final PendingResult pr = goAsync();
-        updateNotification(context, "Glass Toggle pairing", "Pairing with code " + code + "...", false);
+        updateNotification(context, "ReColor pairing", "Pairing with code " + code + "...", false);
 
         GlassRunner.pairAsync(context, 0, code, (ok, msg) -> {
-            updateNotification(context, ok ? "Glass Toggle paired" : "Pairing failed", msg, true);
+            updateNotification(context, ok ? "ReColor paired" : "Pairing failed", msg, true);
             pr.finish();
         });
     }

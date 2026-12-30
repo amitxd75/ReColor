@@ -7,8 +7,8 @@ public final class Prefs {
     private static final String NAME = "glass_prefs";
     private static final String KEY_ENABLED = "glass_enabled";
     private static final String KEY_PAIRED = "adb_paired";
-    private static final String KEY_AUTO_DEV = "auto_toggle_dev";
     private static final String KEY_AUTO_BOOT = "auto_boot";
+    private static final String KEY_ANIM_LEVEL = "root_anim_level";
 
     private Prefs() {}
 
@@ -40,12 +40,12 @@ public final class Prefs {
         sp(ctx).edit().putBoolean(KEY_AUTO_BOOT, val).commit();
     }
 
-    public static boolean isAutoDevEnabled(Context ctx) {
-        return sp(ctx).getBoolean(KEY_AUTO_DEV, false);
+    public static int getAnimLevel(Context ctx) {
+        return sp(ctx).getInt(KEY_ANIM_LEVEL, 3);
     }
 
-    public static void setAutoDevEnabled(Context ctx, boolean val) {
-        sp(ctx).edit().putBoolean(KEY_AUTO_DEV, val).commit();
+    public static void setAnimLevel(Context ctx, int level) {
+        sp(ctx).edit().putInt(KEY_ANIM_LEVEL, level).commit();
     }
 
     public static boolean getOpt(Context ctx, String key, boolean def) {
