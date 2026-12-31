@@ -5,6 +5,7 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import com.amitxd.glasstoggle.adb.RootRunner;
 import java.io.File;
+import java.util.Map;
 import java.util.Set;
 
 public final class FeaturePinStore {
@@ -48,7 +49,7 @@ public final class FeaturePinStore {
 
     private FeaturePinStore() {}
 
-    public static boolean syncPinned(Context ctx, Set<String> pinFeatures,
+    public static boolean syncPinned(Context ctx, Map<String, String> pinFeatures,
                                      Set<String> unpinFeatures, boolean fullReset,
                                      RootRunner.LogListener logger) {
         if (!fullReset && (pinFeatures == null || pinFeatures.isEmpty())
@@ -88,9 +89,10 @@ public final class FeaturePinStore {
                         }
                     }
                     if (pinFeatures != null) {
-                        for (String f : pinFeatures) {
+                        for (Map.Entry<String, String> e : pinFeatures.entrySet()) {
+                            String param = e.getValue() == null ? "" : e.getValue();
                             db.execSQL("INSERT OR REPLACE INTO recolor_pinned (featurename, parameters, lists) VALUES (?, ?, ?)",
-                                    new Object[]{f, "boolean:true", "[]"});
+                                    new Object[]{e.getKey(), param, "[]"});
                         }
                     }
                     db.execSQL("DROP TRIGGER IF EXISTS recolor_keep_after_delete");

@@ -16,11 +16,14 @@ public final class TweakCommands {
                 + "esac";
     }
 
-    static String insertFeature(String feature, String shortName) {
+    static String insertFeature(String feature, String param, String shortName) {
+        String bindParam = (param == null || param.isEmpty())
+                ? "parameters:s:"
+                : "parameters:s:" + param.replace(":", "\\:");
         return "content delete --uri '" + Tweak.APP_FEATURE_URI + "' --where \"featurename='"
                 + feature + "'\" >/dev/null 2>&1 || true\n"
                 + "out=$(content insert --uri '" + Tweak.APP_FEATURE_URI + "' --bind 'featurename:s:"
-                + feature + "' --bind 'parameters:s:boolean\\:true' --bind 'lists:s:[]' 2>&1)\n"
+                + feature + "' --bind '" + bindParam + "' --bind 'lists:s:[]' 2>&1)\n"
                 + "rc=$?\n"
                 + checkOutput("OK", shortName);
     }
@@ -73,11 +76,7 @@ public final class TweakCommands {
             int level = enable ? Prefs.getAnimLevel(ctx) : 3;
             sb.append("out=$(setprop persist.sys.oplus.anim_level ").append(level).append(" 2>&1); rc=$?\n");
             sb.append(checkOutput("PROP", "persist.sys.oplus.anim_level = " + level)).append('\n');
-            if (enable) {
-                boolean unlockAnim = Prefs.isNewUnlockAnimEnabled(ctx);
-                sb.append("out=$(setprop persist.debug.new_unlock_anim ").append(unlockAnim).append(" 2>&1); rc=$?\n");
-                sb.append(checkOutput("PROP", "persist.debug.new_unlock_anim = " + unlockAnim)).append('\n');
-            } else {
+            if (!enable) {
                 sb.append("out=$(setprop persist.debug.new_unlock_anim \"\" 2>&1); rc=$?\n");
                 sb.append(checkOutput("DEL", "persist.debug.new_unlock_anim")).append('\n');
                 sb.append("out=$(setprop persist.sys.oplus.classic_anim_level \"\" 2>&1); rc=$?\n");
@@ -87,7 +86,7 @@ public final class TweakCommands {
             sysui = true;
         }
 
-        Tweak[][] groups = {Tweak.ROOT_LAUNCHER, Tweak.ROOT_SYSTEMUI};
+        Tweak[][] groups = {Tweak.ROOT_LAUNCHER, Tweak.ROOT_SYSTEMUI, Tweak.ROOT_WALLPAPERS};
         for (Tweak[] group : groups) {
             for (Tweak t : group) {
                 if (partial && !onlyKeys.contains(t.prefKey)) continue;

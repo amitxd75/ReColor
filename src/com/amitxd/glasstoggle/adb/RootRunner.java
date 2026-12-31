@@ -11,14 +11,16 @@ import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class RootRunner {
     private static final long ROOT_CHECK_TIMEOUT_SEC = 4;
-    private static final long APPLY_TIMEOUT_SEC = 30;
+    private static final long APPLY_TIMEOUT_SEC = 120;
     private static final long VERIFY_TIMEOUT_SEC = 8;
 
     public interface LogListener {
@@ -154,15 +156,20 @@ public final class RootRunner {
             } else {
                 boolean persistPin = Prefs.isPersistPinEnabled(appCtx);
                 if (enable && persistPin) {
-                    Set<String> pinFeatures = new LinkedHashSet<>();
+                    Map<String, String> pinFeatures = new LinkedHashMap<>();
                     Set<String> unpinFeatures = new LinkedHashSet<>();
                     boolean partial = onlyKeys != null;
                     for (Tweak t : Tweak.allRootTweaks()) {
                         if (partial && !onlyKeys.contains(t.prefKey)) continue;
                         boolean on = Prefs.getOpt(appCtx, t.prefKey, t.defaultEnabled);
-                        for (String f : t.features) {
-                            if (on) pinFeatures.add(f);
-                            else unpinFeatures.add(f);
+                        for (int i = 0; i < t.features.length; i++) {
+                            String f = t.features[i];
+                            if (on) {
+                                String p = t.featureParams[i] == null ? "" : t.featureParams[i];
+                                pinFeatures.put(f, p);
+                            } else {
+                                unpinFeatures.add(f);
+                            }
                         }
                     }
                     boolean pinOk = FeaturePinStore.syncPinned(
@@ -205,8 +212,15 @@ public final class RootRunner {
                     emit(logger, "[SET] " + line.substring(4));
                 } else if (line.startsWith("Row:")) {
                     for (Tweak t : tweaks) {
-                        for (String f : t.features) {
-                            if (line.contains("featurename=" + f) && line.contains("boolean:true")) {
+                        for (int i = 0; i < t.features.length; i++) {
+                            String f = t.features[i];
+                            String p = t.featureParams[i] == null ? "" : t.featureParams[i];
+                            boolean nameHit = line.contains("featurename=" + f + ",")
+                                    || line.endsWith("featurename=" + f);
+                            boolean paramHit = p.isEmpty()
+                                    || line.contains("parameters=" + p + ",")
+                                    || line.endsWith("parameters=" + p);
+                            if (nameHit && paramHit) {
                                 enabledFeatures.add(f);
                             }
                         }

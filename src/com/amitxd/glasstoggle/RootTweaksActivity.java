@@ -35,6 +35,7 @@ public final class RootTweaksActivity extends Activity {
     private boolean persistPinDirty = false;
     private TextView launcherBadge;
     private TextView sysuiBadge;
+    private TextView wallpaperBadge;
     private boolean busy = false;
     private boolean rootAvailable = false;
 
@@ -116,6 +117,16 @@ public final class RootTweaksActivity extends Activity {
         sysuiBadge = (TextView) sysuiHeader.getChildAt(1);
         col.addView(sysuiHeader);
         col.addView(buildTweaksCard(Tweak.ROOT_SYSTEMUI));
+
+        LinearLayout wallpaperHeader = ui.sectionHeader(
+                "AppFeatureProvider · Wallpapers",
+                pinOn ? "Persists" : "Resets on reboot",
+                pinOn ? ui.okColor : ui.warnColor,
+                pinOn ? ui.okSoft : ui.warnSoft,
+                22);
+        wallpaperBadge = (TextView) wallpaperHeader.getChildAt(1);
+        col.addView(wallpaperHeader);
+        col.addView(buildTweaksCard(Tweak.ROOT_WALLPAPERS));
 
         col.addView(ui.noteCard(
                 "Notes",
@@ -200,17 +211,6 @@ public final class RootTweaksActivity extends Activity {
         card.addView(levelRow);
         card.addView(ui.cosDivider());
         card.addView(ui.toggleRow(
-                "Unlock animation transition",
-                "persist.debug.new_unlock_anim",
-                "Controls ColorOS launcher's new unlock transition animation (persists on reboot).",
-                Prefs.isNewUnlockAnimEnabled(this), 15, 14,
-                (btn, isChecked) -> {
-                    Prefs.setNewUnlockAnimEnabled(this, isChecked);
-                    animLevelDirty = true;
-                    updateApplyLabel();
-                }, null, null));
-        card.addView(ui.cosDivider());
-        card.addView(ui.toggleRow(
                 "Enable persist pinned",
                 "config_feature.db SQLite triggers",
                 "Optional. Keeps enabled AppFeatureProvider flags after reboot without root. Blur props still use Wireless ADB on boot.",
@@ -254,6 +254,11 @@ public final class RootTweaksActivity extends Activity {
             sysuiBadge.setText(label);
             sysuiBadge.setTextColor(fg);
             sysuiBadge.setBackground(ui.pillBackground(bg));
+        }
+        if (wallpaperBadge != null) {
+            wallpaperBadge.setText(label);
+            wallpaperBadge.setTextColor(fg);
+            wallpaperBadge.setBackground(ui.pillBackground(bg));
         }
     }
 
