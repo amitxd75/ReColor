@@ -93,7 +93,8 @@ public final class RootRunner {
             });
             watchdog.start();
 
-            try (BufferedReader r = new BufferedReader(new InputStreamReader(proc.getInputStream()))) {
+            try (BufferedReader r = new BufferedReader(
+                    new InputStreamReader(proc.getInputStream(), StandardCharsets.UTF_8))) {
                 String line;
                 while ((line = r.readLine()) != null) {
                     String trimmed = line.trim();

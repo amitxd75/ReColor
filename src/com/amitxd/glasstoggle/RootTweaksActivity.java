@@ -98,42 +98,16 @@ public final class RootTweaksActivity extends Activity {
         col.addView(buildSystemPropsCard());
 
         boolean pinOn = Prefs.isPersistPinEnabled(this);
-        LinearLayout launcherHeader = ui.sectionHeader(
-                "AppFeatureProvider · Launcher",
-                pinOn ? "Persists" : "Resets on reboot",
-                pinOn ? ui.okColor : ui.warnColor,
-                pinOn ? ui.okSoft : ui.warnSoft,
-                22);
-        launcherBadge = (TextView) launcherHeader.getChildAt(1);
-        col.addView(launcherHeader);
-        col.addView(buildTweaksCard(Tweak.ROOT_LAUNCHER));
-
-        LinearLayout sysuiHeader = ui.sectionHeader(
-                "AppFeatureProvider · SystemUI",
-                pinOn ? "Persists" : "Resets on reboot",
-                pinOn ? ui.okColor : ui.warnColor,
-                pinOn ? ui.okSoft : ui.warnSoft,
-                22);
-        sysuiBadge = (TextView) sysuiHeader.getChildAt(1);
-        col.addView(sysuiHeader);
-        col.addView(buildTweaksCard(Tweak.ROOT_SYSTEMUI));
-
-        LinearLayout wallpaperHeader = ui.sectionHeader(
-                "AppFeatureProvider · Wallpapers",
-                pinOn ? "Persists" : "Resets on reboot",
-                pinOn ? ui.okColor : ui.warnColor,
-                pinOn ? ui.okSoft : ui.warnSoft,
-                22);
-        wallpaperBadge = (TextView) wallpaperHeader.getChildAt(1);
-        col.addView(wallpaperHeader);
-        col.addView(buildTweaksCard(Tweak.ROOT_WALLPAPERS));
+        launcherBadge = addFeatureSection(col, "AppFeatureProvider · Launcher", Tweak.ROOT_LAUNCHER, pinOn);
+        sysuiBadge = addFeatureSection(col, "AppFeatureProvider · SystemUI", Tweak.ROOT_SYSTEMUI, pinOn);
+        wallpaperBadge = addFeatureSection(col, "AppFeatureProvider · Wallpapers", Tweak.ROOT_WALLPAPERS, pinOn);
 
         col.addView(ui.noteCard(
                 "Notes",
-                "• Persist pinned is opt-in (off by default) for safety.\n"
-                        + "• When ON, Apply pins enabled AppFeatureProvider flags in config_feature.db via SQLite triggers so they survive reboots without root.\n"
-                        + "• debug.systemui.gaussblur_level is left to ADB tweaks / BootReceiver to avoid breaking QS animations.\n"
-                        + "• Reset drops persistence triggers first, then removes all flags and restores anim_level = 3."));
+                "• Persist pinned is opt-in (off by default). When ON, Apply pins enabled AppFeatureProvider flags in config_feature.db via SQLite triggers so they survive reboots without root.\n"
+                        + "• debug.systemui.gaussblur_level is managed by ADB tweaks / Auto-apply on reboot. For reboot-persistent blur without ADB, use anim_level = 1 or 2.\n"
+                        + "• Lower anim_level (1 or 2) adds permanent per-frame GPU blur cost at 120 Hz, which can mean minor frame drops and slightly higher battery use.\n"
+                        + "• Reset drops persistence triggers first, removes all flags, clears legacy props, and restores anim_level = 3."));
 
         scroll.addView(col);
         root.addView(scroll);
@@ -225,6 +199,18 @@ public final class RootTweaksActivity extends Activity {
         return card;
     }
 
+    private TextView addFeatureSection(LinearLayout col, String title, Tweak[] tweaks, boolean pinOn) {
+        LinearLayout header = ui.sectionHeader(
+                title,
+                pinOn ? "Persists" : "Resets on reboot",
+                pinOn ? ui.okColor : ui.warnColor,
+                pinOn ? ui.okSoft : ui.warnSoft,
+                22);
+        col.addView(header);
+        col.addView(buildTweaksCard(tweaks));
+        return (TextView) header.getChildAt(1);
+    }
+
     private LinearLayout buildTweaksCard(Tweak[] tweaks) {
         LinearLayout card = ui.cosCard();
         for (int i = 0; i < tweaks.length; i++) {
@@ -245,21 +231,16 @@ public final class RootTweaksActivity extends Activity {
         String label = pinOn ? "Persists" : "Resets on reboot";
         int fg = pinOn ? ui.okColor : ui.warnColor;
         int bg = pinOn ? ui.okSoft : ui.warnSoft;
-        if (launcherBadge != null) {
-            launcherBadge.setText(label);
-            launcherBadge.setTextColor(fg);
-            launcherBadge.setBackground(ui.pillBackground(bg));
-        }
-        if (sysuiBadge != null) {
-            sysuiBadge.setText(label);
-            sysuiBadge.setTextColor(fg);
-            sysuiBadge.setBackground(ui.pillBackground(bg));
-        }
-        if (wallpaperBadge != null) {
-            wallpaperBadge.setText(label);
-            wallpaperBadge.setTextColor(fg);
-            wallpaperBadge.setBackground(ui.pillBackground(bg));
-        }
+        updateBadge(launcherBadge, label, fg, bg);
+        updateBadge(sysuiBadge, label, fg, bg);
+        updateBadge(wallpaperBadge, label, fg, bg);
+    }
+
+    private void updateBadge(TextView badge, String label, int fg, int bg) {
+        if (badge == null) return;
+        badge.setText(label);
+        badge.setTextColor(fg);
+        badge.setBackground(ui.pillBackground(bg));
     }
 
     private void updateApplyLabel() {

@@ -86,16 +86,13 @@ public final class TweakCommands {
             sysui = true;
         }
 
-        Tweak[][] groups = {Tweak.ROOT_LAUNCHER, Tweak.ROOT_SYSTEMUI, Tweak.ROOT_WALLPAPERS};
-        for (Tweak[] group : groups) {
-            for (Tweak t : group) {
-                if (partial && !onlyKeys.contains(t.prefKey)) continue;
-                boolean on = enable && Prefs.getOpt(ctx, t.prefKey, t.defaultEnabled);
-                sb.append(on ? t.enableCmd : t.disableCmd).append('\n');
-                launcher |= t.restartLauncher;
-                sysui |= t.restartSystemUi;
-                needsBlur |= on && t.requiresBaseBlur;
-            }
+        for (Tweak t : Tweak.allRootTweaks()) {
+            if (partial && !onlyKeys.contains(t.prefKey)) continue;
+            boolean on = enable && Prefs.getOpt(ctx, t.prefKey, t.defaultEnabled);
+            sb.append(on ? t.enableCmd : t.disableCmd).append('\n');
+            launcher |= t.restartLauncher;
+            sysui |= t.restartSystemUi;
+            needsBlur |= on && t.requiresBaseBlur;
         }
 
         if (needsBlur) {
