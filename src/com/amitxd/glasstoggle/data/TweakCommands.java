@@ -227,7 +227,8 @@ public final class TweakCommands {
             blurCmd.append(t.enableCmd);
         }
         if (blurCmd.length() == 0) return;
-        sb.append("if [ \"$(getprop debug.systemui.gaussblur_level)\" != \"1\" ] ")
+        sb.append("L=$(getprop persist.sys.oplus.anim_level)\n");
+        sb.append("if { [ \"$L\" != \"1\" ] && [ \"$L\" != \"2\" ] && [ \"$(getprop debug.systemui.gaussblur_level)\" != \"1\" ]; } ")
                 .append("|| [ \"$(settings get system system_material_blur_enable)\" != \"1\" ]; then\n");
         sb.append("  if ").append(blurCmd).append("; then echo \"[ADB] Auto-enabled base blur tweaks\"; ")
                 .append("else echo \"[ERR] Base blur tweaks failed\"; fi\n");
