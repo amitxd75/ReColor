@@ -14,6 +14,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -239,13 +240,29 @@ public final class RootRunner {
                         }
                     }
                 }
-                boolean pinOk = FeaturePinStore.syncPinned(
+                List<String> pruned = FeaturePinStore.syncPinned(
                         appCtx, pinFeatures, unpinFeatures, false, line -> {
                             emit(logger, line);
                             emit(rawLogger, line);
                         });
-                if (!pinOk) {
+                if (pruned == null) {
                     emit(logger, "[WARN] Boot persistence update failed; continuing live apply");
+                } else if (!pruned.isEmpty()) {
+                    StringBuilder delCmd = new StringBuilder();
+                    boolean stopWallpapers = false;
+                    for (String stale : pruned) {
+                        delCmd.append("content delete --uri '").append(Tweak.APP_FEATURE_URI)
+                                .append("' --where \"featurename='").append(stale)
+                                .append("'\" >/dev/null 2>&1 || true\n");
+                        if (stale.startsWith("com.oplus.wallpapers.")) stopWallpapers = true;
+                    }
+                    if (stopWallpapers) {
+                        delCmd.append("am force-stop com.oplus.wallpapers >/dev/null 2>&1 || true\n");
+                    }
+                    execShell(true, delCmd.toString(), VERIFY_TIMEOUT_SEC, line -> {
+                        emit(logger, line);
+                        emit(rawLogger, line);
+                    });
                 }
             }
             Map<String, String> existing = queryExistingFeatures(true);

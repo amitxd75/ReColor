@@ -5,6 +5,9 @@ import android.database.Cursor;
 import android.database.sqlite.SQLiteDatabase;
 import com.amitxd.glasstoggle.adb.RootRunner;
 import java.io.File;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -49,12 +52,13 @@ public final class FeaturePinStore {
 
     private FeaturePinStore() {}
 
-    public static boolean syncPinned(Context ctx, Map<String, String> pinFeatures,
-                                     Set<String> unpinFeatures, boolean fullReset,
-                                     RootRunner.LogListener logger) {
+    public static List<String> syncPinned(Context ctx, Map<String, String> pinFeatures,
+                                          Set<String> unpinFeatures, boolean fullReset,
+                                          RootRunner.LogListener logger) {
+        List<String> pruned = new ArrayList<>();
         if (!fullReset && (pinFeatures == null || pinFeatures.isEmpty())
                 && (unpinFeatures == null || unpinFeatures.isEmpty())) {
-            return true;
+            return pruned;
         }
         File workFile = new File(ctx.getFilesDir(), "config_feature_work.db");
         String workPath = workFile.getAbsolutePath();
@@ -68,7 +72,7 @@ public final class FeaturePinStore {
         RootRunner.ShellResult pullRes = RootRunner.execShell(true, pullScript, IO_TIMEOUT_SEC, logger);
         if (pullRes.timedOut || pullRes.exitCode != 0 || !workFile.exists()) {
             emit(logger, "[ERR] Failed to stage config_feature.db for persistence");
-            return false;
+            return null;
         }
 
         boolean dbOk = false;
@@ -83,6 +87,20 @@ public final class FeaturePinStore {
                     db.execSQL("DROP TABLE IF EXISTS recolor_pinned");
                 } else {
                     db.execSQL(SQL_CREATE_TABLE);
+                    Set<String> valid = new HashSet<>();
+                    for (Tweak t : TweakCatalog.allRootTweaks()) {
+                        for (String f : t.features) valid.add(f);
+                    }
+                    try (Cursor c = db.rawQuery("SELECT featurename FROM recolor_pinned", null)) {
+                        while (c.moveToNext()) {
+                            String name = c.getString(0);
+                            if (name != null && !valid.contains(name)) pruned.add(name);
+                        }
+                    }
+                    for (String stale : pruned) {
+                        db.execSQL("DELETE FROM recolor_pinned WHERE featurename = ?", new Object[]{stale});
+                        db.execSQL("DELETE FROM app_feature WHERE featurename = ?", new Object[]{stale});
+                    }
                     if (unpinFeatures != null) {
                         for (String f : unpinFeatures) {
                             db.execSQL("DELETE FROM recolor_pinned WHERE featurename = ?", new Object[]{f});
@@ -118,7 +136,7 @@ public final class FeaturePinStore {
         if (!dbOk) {
             emit(logger, "[ERR] DB integrity check failed; aborting writeback");
             workFile.delete();
-            return false;
+            return null;
         }
 
         String pushScript = "cp '" + workPath + "' '" + DB_PATH + "' && "
@@ -134,16 +152,19 @@ public final class FeaturePinStore {
         }
         if (pushRes.timedOut || pushRes.exitCode != 0) {
             emit(logger, "[ERR] Failed to write config_feature.db back");
-            return false;
+            return null;
         }
         if (fullReset) {
             emit(logger, "[PIN] Removed boot persistence triggers");
         } else {
+            if (!pruned.isEmpty()) {
+                emit(logger, "[DEL] Pruned " + pruned.size() + " deprecated pinned flag(s)");
+            }
             int pinned = pinFeatures == null ? 0 : pinFeatures.size();
             int unpinned = unpinFeatures == null ? 0 : unpinFeatures.size();
             emit(logger, "[PIN] Persisted +" + pinned + " / -" + unpinned + " flag(s) across reboots");
         }
-        return true;
+        return pruned;
     }
 
     private static void emit(RootRunner.LogListener logger, String line) {
