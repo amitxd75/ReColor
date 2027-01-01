@@ -72,7 +72,7 @@ public final class TweakCommands {
         boolean hasSysUiReload = false;
         for (Tweak t : TweakCatalog.ALL) {
             if (!Prefs.getOpt(ctx, t.prefKey, t.defaultEnabled)) continue;
-            if ("opt_gauss".equals(t.prefKey)) needsSysUiReload = true;
+            if ("opt_gauss".equals(t.prefKey) || "opt_live_alerts".equals(t.prefKey)) needsSysUiReload = true;
             if ("opt_reload_ui".equals(t.prefKey)) hasSysUiReload = true;
             if (sb.length() > 0) sb.append(" && ");
             sb.append(enable ? t.enableCmd : t.disableCmd);
@@ -228,7 +228,7 @@ public final class TweakCommands {
         }
         if (blurCmd.length() == 0) return;
         sb.append("L=$(getprop persist.sys.oplus.anim_level)\n");
-        sb.append("if { [ \"$L\" != \"1\" ] && [ \"$L\" != \"2\" ] && [ \"$(getprop debug.systemui.gaussblur_level)\" != \"1\" ]; } ")
+        sb.append("if { [ \"$L\" != \"1\" ] && [ \"$L\" != \"2\" ] && { [ \"$(getprop debug.systemui.gaussblur_level)\" != \"1\" ] || [ \"$(getprop debug.systemui.anim_level)\" != \"1\" ]; }; } ")
                 .append("|| [ \"$(settings get system system_material_blur_enable)\" != \"1\" ]; then\n");
         sb.append("  if ").append(blurCmd).append("; then echo \"[ADB] Auto-enabled base blur tweaks\"; ")
                 .append("else echo \"[ERR] Base blur tweaks failed\"; fi\n");
