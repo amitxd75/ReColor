@@ -22,7 +22,7 @@ Download from [Releases](https://github.com/amitxd75/ReColor/releases). Tested o
 - **Auto root bypass:** when root is granted, ADB pairing is skipped and tweaks run directly via `su`.
 - **Animation level slider (`1 · Flagship`, `2 · Balanced`, `3 · Stock`):** restarts Launcher, SystemUI, and running Wallpapers, Settings, or ODialer processes so cached values stay in sync.
 - **Flagship unlock tier *(optional, temp root)*:** overrides `ro.oplus.lightos=false`, `ro.oplus.animationlevel=3`, and `ro.oplus.gaussianlevel=3` via `resetprop -n` + soft reboot to restore Launcher's unlock animation at `anim_level = 1–2`.
-- **6 expandable Root groups (26 flags):** toggle whole categories or pick individual flags, tap `(i)` for exact flag details and `anim_level` compatibility.
+- **6 expandable Root groups (27 flags):** toggle whole categories or pick individual flags, tap `(i)` for exact flag details and `anim_level` compatibility.
 - **Fast parallel Apply:** queries live state once, skips unchanged flags, and runs updates in parallel batches of 6.
 - **Scrollable Logs + Share `.txt`:** live colored console with auto-scroll, **Copy**, **Clear**, and a full raw diagnostic report exported as a `.txt` file.
 
