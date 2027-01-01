@@ -88,6 +88,24 @@ public final class RootRunner {
         return new DeviceSnapshot(anim[0], tier[0]);
     }
 
+    public static String readSavedSoftRebootLog() {
+        final StringBuilder sb = new StringBuilder();
+        ShellResult res = execShell(true,
+                "[ -s '" + FlagshipTierScript.SOFT_REBOOT_LOG + "' ] && cat '" + FlagshipTierScript.SOFT_REBOOT_LOG + "' || true",
+                ROOT_CHECK_TIMEOUT_SEC,
+                line -> {
+                    if (sb.length() > 0) sb.append('\n');
+                    sb.append(line);
+                });
+        return (!res.timedOut && res.exitCode == 0) ? sb.toString() : "";
+    }
+
+    public static void clearSavedSoftRebootLog() {
+        WORKER.execute(() -> execShell(true,
+                "rm -f '" + FlagshipTierScript.SOFT_REBOOT_LOG + "'",
+                ROOT_CHECK_TIMEOUT_SEC, null));
+    }
+
     public static void applyFlagshipTierAndSoftReboot(final boolean enable,
                                                       final LogListener logger,
                                                       final GlassRunner.Callback cb) {

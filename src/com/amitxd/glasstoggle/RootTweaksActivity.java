@@ -131,6 +131,7 @@ public final class RootTweaksActivity extends Activity {
                     SESSION_LOG.setLength(0);
                     SESSION_RAW_LOG.setLength(0);
                     sessionFeedback = "";
+                    RootRunner.clearSavedSoftRebootLog();
                 },
                 this::shareDiagnostics);
         logText = outLog[0];
@@ -844,11 +845,16 @@ public final class RootTweaksActivity extends Activity {
             int liveAnim = snap.animLevel;
             boolean liveTier = snap.flagshipTier;
             final java.util.Map<String, HiddenAppRunner.HiddenAppState> hStates = new java.util.HashMap<>();
+            String savedLog = "";
             if (ok) {
                 for (HiddenAppCatalog.HiddenApp app : HiddenAppCatalog.ALL) {
                     hStates.put(app.id, HiddenAppRunner.readState(app));
                 }
+                if (SESSION_LOG.length() == 0) {
+                    savedLog = RootRunner.readSavedSoftRebootLog();
+                }
             }
+            final String lastSoftRebootLog = savedLog;
             runOnUiThread(() -> {
                 if (!isAliveUi()) return;
                 updateStatusUi(ok);
@@ -868,6 +874,13 @@ public final class RootTweaksActivity extends Activity {
                 }
                 if (hiddenAppsSection != null) {
                     hiddenAppsSection.update(ok, hStates);
+                }
+                if (!lastSoftRebootLog.isEmpty() && logBuf.length() == 0) {
+                    for (String line : lastSoftRebootLog.split("\n")) {
+                        appendLog(line);
+                        appendRawLog(line);
+                    }
+                    showFeedback("Loaded last soft-reboot log", ui.textSecondary);
                 }
             });
         }).start();

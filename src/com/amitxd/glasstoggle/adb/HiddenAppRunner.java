@@ -229,9 +229,10 @@ public final class HiddenAppRunner {
                     : FlagshipTierScript.unmountNsCmd(src)
                             + "rm -f '" + dst + "'\n"
                             + "echo '[UMOUNT] Cleared " + feature + "'\n";
-            String script = "set -e\n" + body
-                    + "echo '[RESTART] Restarting zygote (soft reboot)...'\n"
-                    + "setprop ctl.restart zygote\n";
+            String script = FlagshipTierScript.withSoftRebootLog(
+                    enable ? "Gesture hook (enable)" : "Gesture hook (revert)",
+                    "set -e\n" + body,
+                    "setprop ctl.restart zygote");
             RootRunner.ShellResult res = RootRunner.execShell(true, script, MOUNT_TIMEOUT_SEC, logger);
             if (res.timedOut || res.exitCode != 0) {
                 if (cb != null) cb.onDone(false, "Gesture mount failed (see Logs)");

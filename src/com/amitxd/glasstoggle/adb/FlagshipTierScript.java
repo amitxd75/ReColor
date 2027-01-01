@@ -10,6 +10,7 @@ public final class FlagshipTierScript {
     private static final String WP_TARGET = "/my_product/decouping_wallpaper/common/wallpaper_group";
     private static final String WP_MERGED = "/data/adb/recolor_flagship_wallpaper_group";
     private static final String MOUNTINFO = "/proc/1/mountinfo";
+    public static final String SOFT_REBOOT_LOG = "/data/adb/recolor_soft_reboot.log";
 
     private static final String[][] ENABLE_PROPS = {
             {"ro.oplus.animationlevel", "3"},
@@ -74,7 +75,26 @@ public final class FlagshipTierScript {
     private FlagshipTierScript() {}
 
     static String build(boolean enable) {
-        return enable ? buildEnable() : buildDisable();
+        return withSoftRebootLog(
+                enable ? "Flagship unlock tier (enable)" : "Flagship unlock tier (revert)",
+                enable ? buildEnable() : buildDisable(),
+                "setprop ctl.restart zygote");
+    }
+
+    static String withSoftRebootLog(String title, String body, String restartCmd) {
+        return "LOG='" + SOFT_REBOOT_LOG + "'\n"
+                + "{\n"
+                + "  echo '=== " + title + " ('\"$(date '+%Y-%m-%d %H:%M:%S')\"') ==='\n"
+                + body
+                + "} > \"$LOG\" 2>&1\n"
+                + "RC=$?\n"
+                + "cat \"$LOG\"\n"
+                + "if [ \"$RC\" -eq 0 ]; then\n"
+                + "  echo '[RESTART] Restarting zygote (soft reboot)...' | tee -a \"$LOG\"\n"
+                + "  sync\n"
+                + "  " + restartCmd + "\n"
+                + "fi\n"
+                + "exit $RC\n";
     }
 
     private static String buildEnable() {
@@ -85,15 +105,13 @@ public final class FlagshipTierScript {
         for (String[] kv : ENABLE_PROPS) {
             sb.append(setProp(kv[0], kv[1]));
         }
-        sb.append("setprop debug.systemui.gaussblur_level -1 2>/dev/null || true\n");
+        sb.append("setprop debug.systemui.gaussblur_level '' 2>/dev/null || true\n");
         sb.append("setprop debug.systemui.anim_level '' 2>/dev/null || true\n");
         sb.append("echo \"[DEL] debug.systemui.gaussblur_level\"\n");
         sb.append("echo \"[DEL] debug.systemui.anim_level\"\n");
         sb.append(patchAndBindXml(PRODUCT_XML, PRODUCT_COPY, "product app-features.xml", PRODUCT_REMOVE, PRODUCT_ADD));
         sb.append(patchAndBindXml(STOCK_XML, STOCK_COPY, "stock app-features.xml", STOCK_REMOVE, STOCK_ADD));
         sb.append(mountWeatherAssets());
-        sb.append("echo \"[RESTART] Restarting zygote (soft reboot)...\"\n");
-        sb.append("setprop ctl.restart zygote\n");
         return sb.toString();
     }
 
@@ -121,9 +139,7 @@ public final class FlagshipTierScript {
     private static String buildDisable() {
         return TweakCommands.RESETPROP_FIND
                 + "if [ -z \"$RP\" ]; then echo \"[ERR] resetprop not found\"; exit 1; fi\n"
-                + buildResetCleanup()
-                + "echo \"[RESTART] Restarting zygote (soft reboot)...\"\n"
-                + "setprop ctl.restart zygote\n";
+                + buildResetCleanup();
     }
 
     private static String setProp(String key, String value) {
@@ -142,16 +158,28 @@ public final class FlagshipTierScript {
 
     static String unmountNsCmd(String target) {
         return "if [ \"$(readlink /proc/self/ns/mnt)\" = \"$(readlink /proc/1/ns/mnt)\" ]; then\n"
-                + "  umount '" + target + "' 2>/dev/null || true\n"
+                + "  umount '" + target + "' 2>/dev/null || umount -l '" + target + "' 2>/dev/null || true\n"
                 + "else\n"
-                + "  /data/adb/ksu/bin/busybox nsenter -t 1 -m -- umount '" + target + "' 2>/dev/null || true\n"
+                + "  /data/adb/ksu/bin/busybox nsenter -t 1 -m -- umount '" + target + "' 2>/dev/null || /data/adb/ksu/bin/busybox nsenter -t 1 -m -- umount -l '" + target + "' 2>/dev/null || true\n"
                 + "fi\n";
     }
 
+    private static String mountKey(String path) {
+        return path.startsWith("/data/") ? path.substring(5) : path;
+    }
+
+    private static String isBoundCheck(String source) {
+        return "grep -Fq '" + mountKey(source) + "' " + MOUNTINFO + " 2>/dev/null";
+    }
+
+    private static String isLiveBoundCheck(String source) {
+        return "grep -F '" + mountKey(source) + "' " + MOUNTINFO + " 2>/dev/null | grep -vq '//deleted'";
+    }
+
     private static String unmountIfBound(String source, String target, String label) {
-        return "if grep -Fq '" + source + "' " + MOUNTINFO + " 2>/dev/null; then\n"
+        return "if " + isBoundCheck(source) + "; then\n"
                 + unmountNsCmd(target)
-                + "  if grep -Fq '" + source + "' " + MOUNTINFO + " 2>/dev/null; then\n"
+                + "  if " + isBoundCheck(source) + "; then\n"
                 + "    echo \"[ERR] Unmount " + label + " failed\"\n"
                 + "  else\n"
                 + "    echo \"[DEL] Unmounted " + label + "\"\n"
@@ -162,9 +190,9 @@ public final class FlagshipTierScript {
     private static String patchAndBindXml(String src, String copy, String label,
                                           String[][] remove, String[][] add) {
         String tmp = copy + ".tmp";
-        return "if [ -f '" + src + "' ] && [ ! -L '" + src + "' ]; then\n"
-                + unmountIfBound(copy, src, label)
-                + "  if ! grep -Fq '" + copy + "' " + MOUNTINFO + " 2>/dev/null; then\n"
+        return unmountIfBound(copy, src, label)
+                + "if [ -f '" + src + "' ] && [ ! -L '" + src + "' ]; then\n"
+                + "  if ! " + isBoundCheck(copy) + "; then\n"
                 + "    if awk -f - '" + src + "' > '" + tmp + "' <<'EOF' && [ -s '" + tmp + "' ]\n"
                 + buildAwkProgram(remove, add)
                 + "EOF\n"
@@ -174,7 +202,7 @@ public final class FlagshipTierScript {
                 + "      LBL=$(ctx_of '" + src + "'); case \"$LBL\" in u:object_r:*:s0) chcon \"$LBL\" '" + tmp + "' 2>/dev/null || true;; esac\n"
                 + "      if mv -f '" + tmp + "' '" + copy + "'; then\n"
                 + mountBindNsCmd(copy, src)
-                + "        if grep -Fq '" + copy + "' " + MOUNTINFO + " 2>/dev/null; then\n"
+                + "        if " + isLiveBoundCheck(copy) + "; then\n"
                 + "          echo \"[OK] Bound " + label + "\"\n"
                 + "        else\n"
                 + "          echo \"[ERR] Bind " + label + " not visible in init\"\n"
@@ -222,9 +250,9 @@ public final class FlagshipTierScript {
                 + "for d in " + dirs + "; do\n"
                 + "  if [ -d \"$d/coe2_coz_weather\" ] && [ -d \"$d/coe2_coz_orbuculum\" ]; then W_ASSETS=\"$d\"; break; fi\n"
                 + "done\n"
-                + "if [ -n \"$W_ASSETS\" ] && [ -d '" + WP_TARGET + "' ]; then\n"
+                + "if [ -n \"$W_ASSETS\" ]; then\n"
                 + unmountIfBound(WP_MERGED, WP_TARGET, "weather assets")
-                + "  if ! grep -Fq '" + WP_MERGED + "' " + MOUNTINFO + " 2>/dev/null; then\n"
+                + "  if [ -d '" + WP_TARGET + "' ] && ! " + isBoundCheck(WP_MERGED) + "; then\n"
                 + "    if rm -rf '" + WP_MERGED + "' && mkdir -p '" + WP_MERGED + "' "
                 + "&& cp -a '" + WP_TARGET + "'/. '" + WP_MERGED + "'/ "
                 + "&& cp -R \"$W_ASSETS/coe2_coz_weather\" \"$W_ASSETS/coe2_coz_orbuculum\" '" + WP_MERGED + "'/; then\n"
@@ -232,7 +260,7 @@ public final class FlagshipTierScript {
                 + "      chmod 644 '" + WP_MERGED + "/coe2_coz_weather'/* '" + WP_MERGED + "/coe2_coz_orbuculum'/* 2>/dev/null || true\n"
                 + "      WLBL=$(ctx_of '" + WP_TARGET + "'); case \"$WLBL\" in u:object_r:*:s0) chcon -R \"$WLBL\" '" + WP_MERGED + "' 2>/dev/null || true;; esac\n"
                 + mountBindNsCmd(WP_MERGED, WP_TARGET)
-                + "      if grep -Fq '" + WP_MERGED + "' " + MOUNTINFO + " 2>/dev/null; then\n"
+                + "      if " + isLiveBoundCheck(WP_MERGED) + "; then\n"
                 + "        echo \"[OK] Bound Weather & Orbuculum assets\"\n"
                 + "      else\n"
                 + "        echo \"[ERR] Bind weather assets not visible in init\"\n"

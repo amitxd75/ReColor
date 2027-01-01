@@ -204,7 +204,7 @@ public final class TweakCommands {
         if (enable) {
             sb.append("L=$(getprop persist.sys.oplus.anim_level); LO=$(getprop ro.oplus.lightos)\n");
             sb.append("if [ \"$L\" = \"1\" ] || [ \"$L\" = \"2\" ] || [ \"$LO\" = \"false\" ]; then\n");
-            sb.append("  setprop debug.systemui.gaussblur_level -1 2>/dev/null || true\n");
+            sb.append("  setprop debug.systemui.gaussblur_level '' 2>/dev/null || true\n");
             sb.append("  setprop debug.systemui.anim_level '' 2>/dev/null || true\n");
             sb.append("  echo \"[DEL] debug.systemui.gaussblur_level / anim_level (anim_level=$L, lightos=$LO)\"\n");
             sb.append("fi\n");
