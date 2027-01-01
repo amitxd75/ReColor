@@ -90,6 +90,7 @@ public final class TweakCommands {
         boolean launcher = false;
         boolean sysui = false;
         boolean restartAnimApps = false;
+        boolean restartWallpapers = false;
         boolean needsBlur = false;
         boolean partial = onlyFeatures != null;
         boolean hasSnapshot = existingFeatures != null;
@@ -151,6 +152,7 @@ public final class TweakCommands {
             if (anyTouched) {
                 launcher |= t.restartLauncher;
                 sysui |= t.restartSystemUi;
+                restartWallpapers |= "root_wp_all".equals(t.prefKey);
                 needsBlur |= anyEnabled && t.requiresBaseBlur;
                 if (enable && anyEnabled && t.extraEnableCmd != null) {
                     extraCmds.add(t.extraEnableCmd);
@@ -193,6 +195,10 @@ public final class TweakCommands {
                         .append("am force-stop ").append(pkg)
                         .append(" </dev/null >/dev/null 2>&1 && echo \"[RESTART] Stopped ").append(pkg).append("\" || true; fi\n");
             }
+        } else if (restartWallpapers) {
+            sb.append("if pidof com.oplus.wallpapers >/dev/null 2>&1; then ")
+                    .append("am force-stop com.oplus.wallpapers")
+                    .append(" </dev/null >/dev/null 2>&1 && echo \"[RESTART] Stopped com.oplus.wallpapers\" || true; fi\n");
         }
         if (sysui) {
             sb.append("echo \"[RESTART] Restarting SystemUI\"\n");

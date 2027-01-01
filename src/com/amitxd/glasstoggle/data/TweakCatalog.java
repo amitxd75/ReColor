@@ -214,7 +214,6 @@ public final class TweakCatalog {
                     "Wallpapers & themes",
                     "Live, video, AI layout, blur & online themes.",
                     new String[]{
-                            "com.oplus.wallpapers.weather_mountain_wallpaper",
                             "com.oplus.wallpapers.livephoto_wallpaper",
                             "com.oplus.wallpapers.video_wallpaper",
                             "com.android.wallpaper.livepicker.intuition_wallpaper",
@@ -233,14 +232,12 @@ public final class TweakCatalog {
                             "boolean:true",
                             "boolean:true",
                             "boolean:true",
-                            "boolean:true",
                             "int:2",
                             "String:FULL_WEIGHT",
                             "boolean:true",
                             "boolean:true"
                     },
                     new String[]{
-                            "Weather mountain",
                             "Live photo",
                             "Video wallpaper",
                             "Intuition wallpaper",
@@ -262,11 +259,9 @@ public final class TweakCatalog {
                             "All levels",
                             "All levels",
                             "All levels",
-                            "All levels",
                             "All levels"
                     },
                     new String[]{
-                            "Unlocks weather mountain dynamic wallpaper preset.",
                             "Unlocks live photo wallpaper support in the picker.",
                             "Unlocks video wallpaper support in the picker.",
                             "Unlocks intuition interactive wallpaper style.",
@@ -279,12 +274,12 @@ public final class TweakCatalog {
                             "Enables online theme store entry in the wallpaper app."
                     },
                     new String[]{
-                            "root_wp_all", "root_wp_all", "root_wp_all", "root_wp_all",
+                            "root_wp_all", "root_wp_all", "root_wp_all",
                             "root_wp_all", "root_wp_all", "root_wp_all", "root_wp_all",
                             "root_wp_all", "root_wp_all", "root_wp_all"
                     },
                     new boolean[]{
-                            false, false, false, false, false, false,
+                            false, false, false, false, false,
                             false, false, false, false, false
                     },
                     null, null, true, true, false)
