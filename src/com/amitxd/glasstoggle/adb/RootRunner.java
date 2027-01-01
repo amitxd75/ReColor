@@ -223,6 +223,30 @@ public final class RootRunner {
                     emit(logger, line);
                     emit(rawLogger, line);
                 });
+            } else if (Prefs.isPersistPinEnabled(appCtx)) {
+                Map<String, String> pinFeatures = new LinkedHashMap<>();
+                Set<String> unpinFeatures = new LinkedHashSet<>();
+                boolean partial = onlyFeatures != null;
+                for (Tweak t : TweakCatalog.allRootTweaks()) {
+                    for (int i = 0; i < t.features.length; i++) {
+                        String f = t.features[i];
+                        if (partial && !onlyFeatures.contains(f)) continue;
+                        if (Prefs.getFeatureOpt(appCtx, t, i)) {
+                            String p = t.featureParams[i] == null ? "" : t.featureParams[i];
+                            pinFeatures.put(f, p);
+                        } else {
+                            unpinFeatures.add(f);
+                        }
+                    }
+                }
+                boolean pinOk = FeaturePinStore.syncPinned(
+                        appCtx, pinFeatures, unpinFeatures, false, line -> {
+                            emit(logger, line);
+                            emit(rawLogger, line);
+                        });
+                if (!pinOk) {
+                    emit(logger, "[WARN] Boot persistence update failed; continuing live apply");
+                }
             }
             Map<String, String> existing = queryExistingFeatures(true);
             emit(rawLogger, "=== EXISTING SNAPSHOT COUNT: " + (existing == null ? "null" : existing.size()) + " ===");
@@ -252,39 +276,9 @@ public final class RootRunner {
             } else if (errCount[0] > 0) {
                 msg = errCount[0] + " error(s), " + okCount[0] + " changed (" + res.elapsedMs + "ms)";
             } else {
-                boolean persistPin = Prefs.isPersistPinEnabled(appCtx);
                 String skipNote = skipCount[0] > 0 ? ", " + skipCount[0] + " skipped" : "";
-                if (enable && persistPin) {
-                    Map<String, String> pinFeatures = new LinkedHashMap<>();
-                    Set<String> unpinFeatures = new LinkedHashSet<>();
-                    boolean partial = onlyFeatures != null;
-                    for (Tweak t : TweakCatalog.allRootTweaks()) {
-                        for (int i = 0; i < t.features.length; i++) {
-                            String f = t.features[i];
-                            if (partial && !onlyFeatures.contains(f)) continue;
-                            if (Prefs.getFeatureOpt(appCtx, t, i)) {
-                                String p = t.featureParams[i] == null ? "" : t.featureParams[i];
-                                pinFeatures.put(f, p);
-                            } else {
-                                unpinFeatures.add(f);
-                            }
-                        }
-                    }
-                    boolean pinOk = FeaturePinStore.syncPinned(
-                            appCtx, pinFeatures, unpinFeatures, false, line -> {
-                                emit(logger, line);
-                                emit(rawLogger, line);
-                            });
-                    if (!pinOk) {
-                        msg = "Applied, but boot persistence update failed";
-                    } else {
-                        ok = true;
-                        msg = "Applied & pinned " + okCount[0] + " item(s)" + skipNote + " in " + res.elapsedMs + "ms";
-                    }
-                } else {
-                    ok = true;
-                    msg = (enable ? "Applied " : "Reset ") + okCount[0] + " item(s)" + skipNote + " in " + res.elapsedMs + "ms";
-                }
+                ok = true;
+                msg = (enable ? "Applied " : "Reset ") + okCount[0] + " item(s)" + skipNote + " in " + res.elapsedMs + "ms";
             }
             if (cb != null) cb.onDone(ok, msg);
         });
