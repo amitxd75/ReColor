@@ -8,7 +8,7 @@ Download from [Releases](https://github.com/amitxd75/ReColor/releases). Tested o
 
 | Tweak | Storage | Survives reboot? | Needs root? |
 | --- | --- | --- | --- |
-| `debug.systemui.gaussblur_level` | `debug.*` prop | No *(auto-reapplied if enabled)* | No (ADB) |
+| `debug.systemui.gaussblur_level` / `debug.systemui.anim_level` | `debug.*` props | No *(auto-reapplied if enabled)* | No (ADB) |
 | `system_material_blur_enable` / `stroke` | `settings system` | Yes | No (ADB) |
 | `disable_window_blurs` | `settings global` | Yes | No (ADB) |
 | `animationBlurrySwitch` | `settings system` | Yes | No (ADB) |
@@ -22,13 +22,13 @@ Download from [Releases](https://github.com/amitxd75/ReColor/releases). Tested o
 - **Auto root bypass:** when root is granted, ADB pairing is skipped and tweaks run directly via `su`.
 - **Animation level slider (`1 · Flagship`, `2 · Balanced`, `3 · Stock`):** restarts Launcher, SystemUI, and running Wallpapers, Settings, or ODialer processes so cached values stay in sync.
 - **Flagship unlock tier *(optional, temp root)*:** overrides `ro.oplus.lightos=false`, `ro.oplus.animationlevel=3`, and `ro.oplus.gaussianlevel=3` via `resetprop -n` + soft reboot to restore Launcher's unlock animation at `anim_level = 1–2`.
-- **6 expandable Root groups (27 flags):** toggle whole categories or pick individual flags, tap `(i)` for exact flag details and `anim_level` compatibility.
+- **6 expandable Root groups (26 flags):** toggle whole categories or pick individual flags, tap `(i)` for exact flag details and `anim_level` compatibility.
 - **Fast parallel Apply:** queries live state once, skips unchanged flags, and runs updates in parallel batches of 6.
 - **Scrollable Logs + Share `.txt`:** live colored console with auto-scroll, **Copy**, **Clear**, and a full raw diagnostic report exported as a `.txt` file.
 
 ## Good to know
 - Lower `anim_level` (`1` or `2`) increases real-time GPU blur cost at 120 Hz, which can mean minor frame drops and slightly higher battery use on mid-range GPUs.
-- If you are on `anim_level = 1` or `2`, skip `debug.systemui.gaussblur_level` in ADB tweaks — stacking it on top is redundant and can add lag.
+- On `anim_level = 1` or `2`, `debug.systemui.gaussblur_level` and `debug.systemui.anim_level` are auto-skipped so they don't stack unnecessarily.
 - Some app elements (e.g., Settings top search bar blur) are gated by compiled layout XML and cannot be forced by flags or props.
 - Does **not** modify `/system` or `/vendor` or install LSPosed.
 
