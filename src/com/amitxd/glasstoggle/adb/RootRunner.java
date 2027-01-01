@@ -56,56 +56,53 @@ public final class RootRunner {
         return !res.timedOut && res.exitCode == 0 && sb.toString().contains("uid=0");
     }
 
-    public static int readAnimLevel() {
-        final StringBuilder sb = new StringBuilder();
-        ShellResult res = execShell(false, "getprop persist.sys.oplus.anim_level", ROOT_CHECK_TIMEOUT_SEC,
-                line -> {
-                    if (sb.length() == 0) sb.append(line.trim());
-                });
-        if (!res.timedOut && res.exitCode == 0) {
-            try {
-                int v = Integer.parseInt(sb.toString());
-                if (v >= 1 && v <= 3) return v;
-            } catch (NumberFormatException ignored) {}
+    public static final class DeviceSnapshot {
+        public final int animLevel;
+        public final boolean flagshipTier;
+
+        DeviceSnapshot(int animLevel, boolean flagshipTier) {
+            this.animLevel = animLevel;
+            this.flagshipTier = flagshipTier;
         }
-        return -1;
     }
 
-    public static boolean readFlagshipTier() {
-        final StringBuilder sb = new StringBuilder();
+    public static DeviceSnapshot readDeviceSnapshot() {
+        final int[] anim = {-1};
+        final boolean[] tier = {false};
         ShellResult res = execShell(false,
-                "echo \"$(getprop ro.oplus.lightos)|$(getprop ro.oplus.animationlevel)|$(getprop ro.oplus.gaussianlevel)\"",
+                "echo \"$(getprop persist.sys.oplus.anim_level)|$(getprop ro.oplus.lightos)|$(getprop ro.oplus.animationlevel)|$(getprop ro.oplus.gaussianlevel)\"",
                 ROOT_CHECK_TIMEOUT_SEC,
                 line -> {
-                    if (sb.length() == 0) sb.append(line.trim());
+                    String[] parts = line.trim().split("\\|", -1);
+                    if (parts.length == 4) {
+                        try {
+                            int v = Integer.parseInt(parts[0]);
+                            if (v >= 1 && v <= 3) anim[0] = v;
+                        } catch (NumberFormatException ignored) {}
+                        tier[0] = "false".equals(parts[1]) && "3".equals(parts[2]) && "3".equals(parts[3]);
+                    }
                 });
-        return !res.timedOut && res.exitCode == 0 && "false|3|3".equals(sb.toString());
+        if (res.timedOut || res.exitCode != 0) {
+            return new DeviceSnapshot(-1, false);
+        }
+        return new DeviceSnapshot(anim[0], tier[0]);
     }
 
     public static void applyFlagshipTierAndSoftReboot(final boolean enable,
                                                       final LogListener logger,
                                                       final GlassRunner.Callback cb) {
         WORKER.execute(() -> {
-            String script = TweakCommands.RESETPROP_FIND
-                    + "if [ -z \"$RP\" ]; then echo \"[ERR] resetprop not found\"; exit 1; fi\n"
-                    + (enable
-                            ? "\"$RP\" -n ro.oplus.animationlevel 3\n"
-                                    + "\"$RP\" -n ro.oplus.gaussianlevel 3\n"
-                                    + "\"$RP\" -n ro.oplus.lightos false\n"
-                                    + "echo \"[PROP] ro.oplus.animationlevel = 3\"\n"
-                                    + "echo \"[PROP] ro.oplus.gaussianlevel = 3\"\n"
-                                    + "echo \"[PROP] ro.oplus.lightos = false\"\n"
-                            : "\"$RP\" --delete ro.oplus.animationlevel >/dev/null 2>&1 || true\n"
-                                    + "\"$RP\" --delete ro.oplus.gaussianlevel >/dev/null 2>&1 || true\n"
-                                    + "\"$RP\" -n ro.oplus.lightos true\n"
-                                    + "echo \"[DEL] ro.oplus.animationlevel\"\n"
-                                    + "echo \"[DEL] ro.oplus.gaussianlevel\"\n"
-                                    + "echo \"[PROP] ro.oplus.lightos = true\"\n")
-                    + "echo \"[RESTART] Restarting zygote (soft reboot)...\"\n"
-                    + "setprop ctl.restart zygote\n";
-            ShellResult res = execShell(true, script, ROOT_CHECK_TIMEOUT_SEC * 2, logger);
-            if (res.timedOut || res.exitCode != 0) {
+            final int[] errs = {0};
+            ShellResult res = execShell(true, FlagshipTierScript.build(enable), 60, line -> {
+                if (line.startsWith("[ERR]")) errs[0]++;
+                emit(logger, line);
+            });
+            if (res.timedOut) {
+                if (cb != null) cb.onDone(false, "Soft reboot timed out");
+            } else if (res.exitCode != 0) {
                 if (cb != null) cb.onDone(false, "Soft reboot failed (resetprop missing or su denied)");
+            } else if (errs[0] > 0) {
+                if (cb != null) cb.onDone(false, "Flagship tier finished with " + errs[0] + " error(s)");
             } else {
                 if (cb != null) cb.onDone(true, enable ? "Soft rebooting with flagship tier…" : "Soft rebooting to stock tier…");
             }

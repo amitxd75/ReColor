@@ -7,45 +7,46 @@ public final class TweakCatalog {
             Tweak.adb("opt_gauss",
                     "Gaussian blur",
                     "debug.systemui.gaussblur_level = 1",
-                    "Frosted blur behind Control Center and notifications (auto-skipped on anim_level 1–2; resets on reboot).",
+                    "Frosted blur behind Control Center and notifications (auto-cleared on anim_level 1–2 or flagship tier; resets on reboot).",
                     true,
-                    "L=$(getprop persist.sys.oplus.anim_level); if [ \"$L\" = \"1\" ] || [ \"$L\" = \"2\" ]; then echo \"[SKIP] gaussblur_level (anim_level=$L)\"; else setprop debug.systemui.gaussblur_level 1; fi",
-                    "setprop debug.systemui.gaussblur_level -1"),
+                    TweakCommands.setDebugPropIfStock("debug.systemui.gaussblur_level", "1", "-1"),
+                    TweakCommands.setProp("debug.systemui.gaussblur_level", "-1")),
             Tweak.adb("opt_live_alerts",
                     "Live Alerts blur & glow",
                     "debug.systemui.anim_level = 1",
-                    "Unlocks SystemUIPlugin Live Alert glow and fullscreen album art blur at anim_level 3 (auto-skipped on anim_level 1–2; resets on reboot).",
+                    "Unlocks SystemUIPlugin Live Alert glow and fullscreen album art blur at anim_level 3 (auto-cleared on anim_level 1–2 or flagship tier; resets on reboot).",
                     true,
-                    "L=$(getprop persist.sys.oplus.anim_level); if [ \"$L\" = \"1\" ] || [ \"$L\" = \"2\" ]; then echo \"[SKIP] debug.systemui.anim_level (anim_level=$L)\"; else setprop debug.systemui.anim_level 1; fi",
-                    "setprop debug.systemui.anim_level ''"),
+                    TweakCommands.setDebugPropIfStock("debug.systemui.anim_level", "1", "''"),
+                    TweakCommands.setProp("debug.systemui.anim_level", "''")),
             Tweak.adb("opt_material",
                     "Material blur",
                     "system_material_blur_enable = 1",
                     "Translucent tile and notification card surfaces.",
                     true,
-                    "settings put system system_material_blur_enable 1 && settings put system system_material_blur_changed_by_user 1",
-                    "settings put system system_material_blur_enable 0"),
+                    TweakCommands.adbPut("system", "system_material_blur_enable", "1")
+                            + " && " + TweakCommands.adbPut("system", "system_material_blur_changed_by_user", "1"),
+                    TweakCommands.adbPut("system", "system_material_blur_enable", "0")),
             Tweak.adb("opt_window",
                     "Window blurs",
                     "disable_window_blurs = 0",
                     "Allows Android to render background window blur.",
                     true,
-                    "settings put global disable_window_blurs 0",
-                    "settings put global disable_window_blurs 1"),
+                    TweakCommands.adbPut("global", "disable_window_blurs", "0"),
+                    TweakCommands.adbPut("global", "disable_window_blurs", "1")),
             Tweak.adb("opt_wallpaper",
                     "Wallpaper app-open blur",
                     "animationBlurrySwitch = 1",
                     "Blurs wallpaper while apps open and close.",
                     true,
-                    "settings put system animationBlurrySwitch 1",
-                    "settings put system animationBlurrySwitch 0"),
+                    TweakCommands.adbPut("system", "animationBlurrySwitch", "1"),
+                    TweakCommands.adbPut("system", "animationBlurrySwitch", "0")),
             Tweak.adb("opt_reload_ui",
                     "SystemUI reload",
                     "am crash com.android.systemui",
                     "Restarts SystemUI so changes take effect immediately.",
                     true,
-                    "am crash com.android.systemui",
-                    "am crash com.android.systemui")
+                    TweakCommands.crashPkg("com.android.systemui"),
+                    TweakCommands.crashPkg("com.android.systemui"))
     };
 
     public static final Tweak[] ROOT_LAUNCHER = {
@@ -137,7 +138,41 @@ public final class TweakCatalog {
                     new boolean[]{true},
                     TweakCommands.putSecure("key_recent_style", "stacked"),
                     TweakCommands.deleteSecure("key_recent_style"),
-                    true, false, false)
+                    true, false, false),
+            Tweak.category("root_launcher_flags",
+                    "All-in-One launcher flags",
+                    "Recents vibration, GC, layout & search.",
+                    new String[]{
+                            "com.android.launcher.NEW_RECENTS_VIBRATION",
+                            "com.android.launcher.gc_when_user_present",
+                            "com.android.launcher.DISABLE_USE_NEW_LAYOUT",
+                            "com.android.launcher.widget.auto_add_search"
+                    },
+                    new String[]{"", "boolean:true", "", ""},
+                    new String[]{
+                            "New recents vibration",
+                            "GC on unlock",
+                            "Disable new layout",
+                            "Auto-add search widget"
+                    },
+                    new String[]{
+                            "All levels",
+                            "All levels",
+                            "All levels",
+                            "All levels"
+                    },
+                    new String[]{
+                            "Enables the newer Recents haptic vibration flag in Launcher.",
+                            "Requests garbage collection when the user unlocks the device.",
+                            "Disables the alternate new Launcher layout flag.",
+                            "Enables auto-adding the search widget in Launcher."
+                    },
+                    new String[]{
+                            "root_launcher_flags", "root_launcher_flags",
+                            "root_launcher_flags", "root_launcher_flags"
+                    },
+                    new boolean[]{false, false, false, false},
+                    null, null, true, false, false)
     };
 
     public static final Tweak[] ROOT_SYSTEMUI = {
@@ -206,7 +241,21 @@ public final class TweakCatalog {
                     },
                     new String[]{"root_sysui_blur", "root_sysui_blur"},
                     new boolean[]{false, false},
-                    null, null, false, true, true)
+                    null, null, false, true, true),
+            Tweak.category("root_settings_blur",
+                    "Settings header blur",
+                    "Flips high_light_func to false in Settings.",
+                    new String[]{"com.android.settings.high_light_func"},
+                    new String[]{"boolean:false"},
+                    new String[]{"Settings header blur"},
+                    new String[]{"All levels"},
+                    new String[]{"Sets com.android.settings.high_light_func = boolean:false to enable translucent Settings header blur (supported by Persist across reboots)."},
+                    new String[]{"root_settings_blur"},
+                    new boolean[]{false},
+                    "if pidof com.android.settings >/dev/null 2>&1; then am force-stop com.android.settings >/dev/null 2>&1 || true; fi",
+                    TweakCommands.insertFeature("com.android.settings.high_light_func", "boolean:true", "high_light_func")
+                            + "\nif pidof com.android.settings >/dev/null 2>&1; then am force-stop com.android.settings >/dev/null 2>&1 || true; fi",
+                    false, false, false)
     };
 
     public static final Tweak[] ROOT_WALLPAPERS = {
@@ -223,7 +272,9 @@ public final class TweakCatalog {
                             "com.oplus.wallpapers.wallpaper_blur",
                             "com.oplus.wallpapers.os_version_type",
                             "com.oplus.wallpapers.online_wallpaper",
-                            "com.oplus.wallpapers.online_theme"
+                            "com.oplus.wallpapers.online_theme",
+                            "com.oplus.wallpapers.weather_mountain_wallpaper",
+                            "com.oplus.wallpapers.home_page_reflection_effect"
                     },
                     new String[]{
                             "boolean:true",
@@ -234,6 +285,8 @@ public final class TweakCatalog {
                             "boolean:true",
                             "int:2",
                             "String:FULL_WEIGHT",
+                            "boolean:true",
+                            "boolean:true",
                             "boolean:true",
                             "boolean:true"
                     },
@@ -247,7 +300,9 @@ public final class TweakCatalog {
                             "Wallpaper blur (lvl 2)",
                             "FULL_WEIGHT tier",
                             "Online wallpapers",
-                            "Online themes"
+                            "Online themes",
+                            "Weather mountain",
+                            "Home reflection effect"
                     },
                     new String[]{
                             "All levels",
@@ -259,6 +314,8 @@ public final class TweakCatalog {
                             "All levels",
                             "All levels",
                             "All levels",
+                            "All levels",
+                            "Needs assets",
                             "All levels"
                     },
                     new String[]{
@@ -271,16 +328,20 @@ public final class TweakCatalog {
                             "Raises wallpaper blur tier flag to int:2 (adds wallpaper blur slider options).",
                             "Sets wallpaper app OS tier flag to String:FULL_WEIGHT for flagship UI paths.",
                             "Enables online wallpaper catalog entry in the wallpaper app.",
-                            "Enables online theme store entry in the wallpaper app."
+                            "Enables online theme store entry in the wallpaper app.",
+                            "Enables Weather live wallpaper entry (requires coe2_coz_weather assets mounted via Flagship mode).",
+                            "Enables Flux home page reflection effect flag."
                     },
                     new String[]{
                             "root_wp_all", "root_wp_all", "root_wp_all",
                             "root_wp_all", "root_wp_all", "root_wp_all", "root_wp_all",
-                            "root_wp_all", "root_wp_all", "root_wp_all"
+                            "root_wp_all", "root_wp_all", "root_wp_all",
+                            "root_wp_all", "root_wp_all"
                     },
                     new boolean[]{
                             false, false, false, false, false,
-                            false, false, false, false, false
+                            false, false, false, false, false,
+                            false, false
                     },
                     null, null, true, true, false)
     };

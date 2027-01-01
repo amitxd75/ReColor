@@ -19,10 +19,13 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import com.amitxd.glasstoggle.adb.HiddenAppRunner;
 import com.amitxd.glasstoggle.adb.RootRunner;
+import com.amitxd.glasstoggle.data.HiddenAppCatalog;
 import com.amitxd.glasstoggle.data.Prefs;
 import com.amitxd.glasstoggle.data.Tweak;
 import com.amitxd.glasstoggle.data.TweakCatalog;
+import com.amitxd.glasstoggle.ui.HiddenAppsSection;
 import com.amitxd.glasstoggle.ui.LogFormatter;
 import com.amitxd.glasstoggle.ui.UiTheme;
 import java.util.LinkedHashSet;
@@ -65,6 +68,7 @@ public final class RootTweaksActivity extends Activity {
     private TextView launcherBadge;
     private TextView sysuiBadge;
     private TextView wallpaperBadge;
+    private HiddenAppsSection hiddenAppsSection;
     private boolean busy = false;
     private boolean rootAvailable = false;
     private boolean syncingUi = false;
@@ -140,14 +144,52 @@ public final class RootTweaksActivity extends Activity {
         launcherBadge = addFeatureSection(col, "Launcher", UiTheme.ICON_LAUNCHER, COLOR_LAUNCHER, TweakCatalog.ROOT_LAUNCHER, pinOn);
         sysuiBadge = addFeatureSection(col, "SystemUI", UiTheme.ICON_SYSUI, COLOR_SYSUI, TweakCatalog.ROOT_SYSTEMUI, pinOn);
         wallpaperBadge = addFeatureSection(col, "Wallpapers", UiTheme.ICON_WALLPAPER, COLOR_WALLPAPER, TweakCatalog.ROOT_WALLPAPERS, pinOn);
+        hiddenAppsSection = new HiddenAppsSection(this, ui, new HiddenAppsSection.Host() {
+            @Override
+            public boolean isAlive() {
+                return isAliveUi();
+            }
+
+            @Override
+            public boolean isBusy() {
+                return busy;
+            }
+
+            @Override
+            public void setBusy(boolean b) {
+                RootTweaksActivity.this.setBusy(b);
+            }
+
+            @Override
+            public void showLog(String header) {
+                logCard.setVisibility(View.VISIBLE);
+                appendLog(header);
+            }
+
+            @Override
+            public void appendLog(String line) {
+                RootTweaksActivity.this.appendLog(line);
+            }
+
+            @Override
+            public void showFeedback(String msg, int color) {
+                RootTweaksActivity.this.showFeedback(msg, color);
+            }
+
+            @Override
+            public void requestRefresh() {
+                detectRoot();
+            }
+        });
+        hiddenAppsSection.attachTo(col);
 
         col.addView(ui.noteCard(
                 "Notes",
-                "• Tap a group with a chevron to toggle individual flags, or tap (i) for details and exact flag names.\n"
-                        + "• Already on animation level 1 or 2? Turn off Gaussian blur in ADB tweaks — stacking debug.systemui.gaussblur_level on top is redundant and can add extra lag or override conflicts.\n"
-                        + "• Changing animation level restarts Launcher, SystemUI, and any open Wallpapers, Settings, or ODialer process.\n"
-                        + "• Lower levels (1–2) add permanent GPU blur cost at 120 Hz. Use Share .txt in Logs when reporting errors.\n"
-                        + "• Some app elements (e.g., Settings search bar blur) are locked by compiled layout XML and can't be forced by flags or props."));
+                "• Tap a group chevron to toggle individual flags, or (i) for details and exact flag names.\n"
+                        + "• On anim_level 1–2 or Flagship unlock tier, debug blur props are auto-cleared so they don't stack.\n"
+                        + "• Flagship unlock tier (props, XML overlays, weather assets) is session-only and resets on a full reboot.\n"
+                        + "• Changing animation level restarts Launcher, SystemUI, and running Wallpapers, Settings, or ODialer processes.\n"
+                        + "• Lower levels (1–2) increase GPU blur cost at 120 Hz. Use Share .txt in Logs when reporting issues."));
 
         scroll.addView(col);
         root.addView(scroll);
@@ -309,12 +351,16 @@ public final class RootTweaksActivity extends Activity {
         tierBox.addView(flagshipTierSub);
         tierRow.addView(tierBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        View tierInfo = ui.infoButton(ui.accent, v -> ui.showInfoDialog(
+        View tierInfo = ui.infoButton(v -> ui.showInfoDialog(
                 "Flagship unlock tier",
-                "On lightos devices (like RMX5070), OplusPlatformLevelUtils caches ro.oplus.lightos = true inside zygote, disabling Launcher's unlock animation at anim_level 1–2.\n\nThis runs resetprop -n and soft-reboots zygote (~10s, closes open apps). Resets on normal reboot.",
+                "Enables all non-persistent flagship overrides and soft-reboots zygote (~10s, closes open apps). Resets on normal reboot:\n\n"
+                        + "• resetprop -n: lightos=false, animationlevel=3, gaussianlevel=3 (unlock anim on lvl 1–2)\n"
+                        + "• resetprop -n: supports_background_blur=1, media_panel_bg_blur=1, enable_rounded_corner=1, disable.volume_blur=0\n"
+                        + "• Bind-mounts patched product & stock com.oplus.app-features.xml\n"
+                        + "• Bind-mounts Weather & Orbuculum assets if staged in /data/adb/recolor_weather_assets",
                 "Temp root", ui.warnColor, ui.warnSoft,
                 "Requires KernelSU resetprop + soft reboot.",
-                "ro.oplus.lightos = false\nro.oplus.animationlevel = 3\nro.oplus.gaussianlevel = 3"));
+                "ro.oplus.lightos = false\nro.oplus.display.disable.volume_blur = 0\nro.surface_flinger.supports_background_blur = 1"));
         LinearLayout.LayoutParams tilp = new LinearLayout.LayoutParams(ui.dp(28), ui.dp(28));
         tilp.setMarginEnd(ui.dp(6));
         tierRow.addView(tierInfo, tilp);
@@ -337,8 +383,8 @@ public final class RootTweaksActivity extends Activity {
         card.addView(ui.text(enable ? "Enable flagship unlock tier?" : "Revert to stock tier?", 18, ui.textPrimary, ui.medium()));
         TextView desc = ui.text(
                 enable
-                        ? "Applies 3 non-persistent resetprop overrides (lightos=false, animationlevel=3, gaussianlevel=3) and soft-reboots zygote.\n\nOpen apps will close (~10s). Resets on normal reboot."
-                        : "Restores stock ro.oplus.* tier props (lightos=true, deletes animationlevel & gaussianlevel) and soft-reboots zygote (~10s).",
+                        ? "Applies all non-persistent flagship & blur props (lightos=false, animationlevel=3, gaussianlevel=3, disable.volume_blur=0, supports_background_blur=1), bind-mounts patched product & stock app-features.xml + Weather assets, and soft-reboots zygote.\n\nOpen apps will close (~10s). Resets on normal reboot."
+                        : "Unmounts temporary XML/wallpaper overlays, restores stock props (lightos=true, disable.volume_blur=1), and soft-reboots zygote (~10s).",
                 13.5f, ui.textSecondary, Typeface.DEFAULT);
         desc.setPadding(0, ui.dp(10), 0, 0);
         desc.setLineSpacing(ui.dp(3), 1f);
@@ -375,6 +421,7 @@ public final class RootTweaksActivity extends Activity {
                         appendRawLog(line);
                     }),
                     (ok, msg) -> runOnUiThread(() -> {
+                        if (!isAliveUi()) return;
                         setBusy(false);
                         if (!ok) {
                             syncingUi = true;
@@ -449,7 +496,7 @@ public final class RootTweaksActivity extends Activity {
         info.addView(sub);
         headerRow.addView(info, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        View groupInfoBtn = ui.infoButton(accentColor, v -> showGroupInfo(group));
+        View groupInfoBtn = ui.infoButton(v -> showGroupInfo(group));
         LinearLayout.LayoutParams gilp = new LinearLayout.LayoutParams(ui.dp(28), ui.dp(28));
         gilp.setMarginEnd(ui.dp(2));
         headerRow.addView(groupInfoBtn, gilp);
@@ -793,8 +840,15 @@ public final class RootTweaksActivity extends Activity {
     private void detectRoot() {
         new Thread(() -> {
             boolean ok = RootRunner.isRootAvailable();
-            int liveAnim = RootRunner.readAnimLevel();
-            boolean liveTier = RootRunner.readFlagshipTier();
+            RootRunner.DeviceSnapshot snap = RootRunner.readDeviceSnapshot();
+            int liveAnim = snap.animLevel;
+            boolean liveTier = snap.flagshipTier;
+            final java.util.Map<String, HiddenAppRunner.HiddenAppState> hStates = new java.util.HashMap<>();
+            if (ok) {
+                for (HiddenAppCatalog.HiddenApp app : HiddenAppCatalog.ALL) {
+                    hStates.put(app.id, HiddenAppRunner.readState(app));
+                }
+            }
             runOnUiThread(() -> {
                 if (!isAliveUi()) return;
                 updateStatusUi(ok);
@@ -811,6 +865,9 @@ public final class RootTweaksActivity extends Activity {
                     syncingUi = true;
                     flagshipTierSwitch.setChecked(liveTier);
                     syncingUi = false;
+                }
+                if (hiddenAppsSection != null) {
+                    hiddenAppsSection.update(ok, hStates);
                 }
             });
         }).start();

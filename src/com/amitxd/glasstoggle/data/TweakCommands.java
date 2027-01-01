@@ -1,6 +1,7 @@
 package com.amitxd.glasstoggle.data;
 
 import android.content.Context;
+import com.amitxd.glasstoggle.adb.FlagshipTierScript;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -64,6 +65,25 @@ public final class TweakCommands {
     static String putSystem(String key, String value) {
         return "out=$(settings put system " + key + " " + value + " 2>&1); rc=$?\n"
                 + checkOutput("SET", key + " = " + value);
+    }
+
+    static String setDebugPropIfStock(String prop, String onValue, String offValue) {
+        String name = prop.substring(prop.lastIndexOf('.') + 1);
+        return "L=$(getprop persist.sys.oplus.anim_level); LO=$(getprop ro.oplus.lightos); "
+                + "case \"$L:$LO\" in 1:*|2:*|*:false) setprop " + prop + " " + offValue
+                + "; echo '[DEL] " + name + "';; *) setprop " + prop + " " + onValue + ";; esac";
+    }
+
+    static String setProp(String prop, String value) {
+        return "setprop " + prop + " " + value;
+    }
+
+    static String adbPut(String namespace, String key, String value) {
+        return "settings put " + namespace + " " + key + " " + value;
+    }
+
+    static String crashPkg(String pkg) {
+        return "am crash " + pkg;
     }
 
     public static String buildAdbCommand(Context ctx, boolean enable) {
@@ -181,6 +201,14 @@ public final class TweakCommands {
             sb.append(extra).append('\n');
         }
 
+        if (enable) {
+            sb.append("L=$(getprop persist.sys.oplus.anim_level); LO=$(getprop ro.oplus.lightos)\n");
+            sb.append("if [ \"$L\" = \"1\" ] || [ \"$L\" = \"2\" ] || [ \"$LO\" = \"false\" ]; then\n");
+            sb.append("  setprop debug.systemui.gaussblur_level -1 2>/dev/null || true\n");
+            sb.append("  setprop debug.systemui.anim_level '' 2>/dev/null || true\n");
+            sb.append("  echo \"[DEL] debug.systemui.gaussblur_level / anim_level (anim_level=$L, lightos=$LO)\"\n");
+            sb.append("fi\n");
+        }
         if (needsBlur) {
             appendBaseBlurIfNeeded(ctx, sb);
         }
@@ -205,13 +233,7 @@ public final class TweakCommands {
             sb.append("am crash com.android.systemui </dev/null >/dev/null 2>&1 || echo \"[ERR] SystemUI restart failed\"\n");
         }
         if (!enable) {
-            sb.append(RESETPROP_FIND);
-            sb.append("if [ -n \"$RP\" ]; then\n");
-            sb.append("  \"$RP\" --delete ro.oplus.animationlevel >/dev/null 2>&1 || true\n");
-            sb.append("  \"$RP\" --delete ro.oplus.gaussianlevel >/dev/null 2>&1 || true\n");
-            sb.append("  \"$RP\" -n ro.oplus.lightos true >/dev/null 2>&1 || true\n");
-            sb.append("  echo \"[DEL] restored stock ro.oplus.* tier props\"\n");
-            sb.append("fi\n");
+            sb.append(FlagshipTierScript.buildResetCleanup());
         }
         sb.append("echo \"[DONE] Finished\"\n");
         return sb.toString();

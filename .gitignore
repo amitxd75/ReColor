@@ -1,5 +1,6 @@
 build/
 *.apk
+!assets/apks/*.apk
 *.idsig
 *.keystore
 AppFeatureProviderFeatures.md

@@ -536,16 +536,12 @@ public final class UiTheme {
     }
 
     public View infoButton(View.OnClickListener onClick) {
-        return infoButton(textTertiary, onClick);
-    }
-
-    public View infoButton(int tint, View.OnClickListener onClick) {
         final float stroke = TypedValue.applyDimension(
                 TypedValue.COMPLEX_UNIT_DIP, 1.25f, activity.getResources().getDisplayMetrics());
         View icon = new View(activity) {
             private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
             {
-                paint.setColor(tint);
+                paint.setColor(textTertiary);
             }
 
             @Override

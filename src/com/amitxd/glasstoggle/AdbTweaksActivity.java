@@ -109,10 +109,10 @@ public final class AdbTweaksActivity extends Activity {
 
         col.addView(ui.noteCard(
                 "Notes",
-                "• Only use Gaussian blur (debug.systemui.gaussblur_level) when you are on stock animation level 3. If you are on level 1 or 2 in Root tweaks, skip it — stacking both is redundant and can add lag or override conflicts.\n"
-                        + "• debug.* properties reset on reboot, so keep \"Auto-apply on reboot\" enabled on the home screen if you rely on it.\n"
-                        + "• Settings keys (material blur, window blur, wallpaper blur) persist across reboots.\n"
-                        + "• Wireless debugging turns off automatically right after each run. Use Share .txt in Logs when reporting errors."));
+                "• debug.systemui.* props are auto-cleared on anim_level 1–2 or Flagship unlock tier so they don't stack.\n"
+                        + "• debug.* props reset on reboot; keep \"Auto-apply on reboot\" enabled if you rely on them.\n"
+                        + "• Settings keys (material, window, wallpaper blur) persist across reboots.\n"
+                        + "• Wireless debugging turns off automatically after each run. Use Share .txt in Logs to report issues."));
 
         scroll.addView(col);
         root.addView(scroll);
