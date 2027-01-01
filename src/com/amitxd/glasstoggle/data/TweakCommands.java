@@ -1,9 +1,21 @@
 package com.amitxd.glasstoggle.data;
 
 import android.content.Context;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 public final class TweakCommands {
+    public static final String RESETPROP_FIND =
+            "RP=$(command -v resetprop || ls /data/adb/ksu/bin/resetprop /data/adb/ap/bin/resetprop /data/adb/magisk/resetprop 2>/dev/null | head -n 1)\n";
+    private static final int PARALLEL_WORKERS = 6;
+    private static final String[] ANIM_DEPENDENT_APPS = {
+            "com.oplus.wallpapers",
+            "com.android.settings",
+            "com.oplus.dialer"
+    };
+
     private TweakCommands() {}
 
     static String checkOutput(String tag, String label) {
@@ -16,16 +28,20 @@ public final class TweakCommands {
                 + "esac";
     }
 
-    static String insertFeature(String feature, String param, String shortName) {
+    static String insertFeatureOnly(String feature, String param, String shortName) {
         String bindParam = (param == null || param.isEmpty())
                 ? "parameters:s:"
                 : "parameters:s:" + param.replace(":", "\\:");
-        return "content delete --uri '" + Tweak.APP_FEATURE_URI + "' --where \"featurename='"
-                + feature + "'\" >/dev/null 2>&1 || true\n"
-                + "out=$(content insert --uri '" + Tweak.APP_FEATURE_URI + "' --bind 'featurename:s:"
+        return "out=$(content insert --uri '" + Tweak.APP_FEATURE_URI + "' --bind 'featurename:s:"
                 + feature + "' --bind '" + bindParam + "' --bind 'lists:s:[]' 2>&1)\n"
                 + "rc=$?\n"
                 + checkOutput("OK", shortName);
+    }
+
+    static String insertFeature(String feature, String param, String shortName) {
+        return "content delete --uri '" + Tweak.APP_FEATURE_URI + "' --where \"featurename='"
+                + feature + "'\" >/dev/null 2>&1 || true\n"
+                + insertFeatureOnly(feature, param, shortName);
     }
 
     static String deleteFeature(String feature, String shortName) {
@@ -52,21 +68,31 @@ public final class TweakCommands {
 
     public static String buildAdbCommand(Context ctx, boolean enable) {
         StringBuilder sb = new StringBuilder();
-        for (Tweak t : Tweak.ALL) {
+        boolean needsSysUiReload = false;
+        boolean hasSysUiReload = false;
+        for (Tweak t : TweakCatalog.ALL) {
             if (!Prefs.getOpt(ctx, t.prefKey, t.defaultEnabled)) continue;
+            if ("opt_gauss".equals(t.prefKey)) needsSysUiReload = true;
+            if ("opt_reload_ui".equals(t.prefKey)) hasSysUiReload = true;
             if (sb.length() > 0) sb.append(" && ");
             sb.append(enable ? t.enableCmd : t.disableCmd);
+        }
+        if (needsSysUiReload && !hasSysUiReload) {
+            sb.append(" && am crash com.android.systemui");
         }
         return sb.length() == 0 ? "true" : sb.toString();
     }
 
-    public static String buildRootCommand(Context ctx, Set<String> onlyKeys,
-                                          boolean includeAnimLevel, boolean enable) {
+    public static String buildRootCommand(Context ctx, Set<String> onlyFeatures,
+                                          boolean includeAnimLevel, boolean enable,
+                                          Map<String, String> existingFeatures) {
         StringBuilder sb = new StringBuilder();
         boolean launcher = false;
         boolean sysui = false;
+        boolean restartAnimApps = false;
         boolean needsBlur = false;
-        boolean partial = onlyKeys != null;
+        boolean partial = onlyFeatures != null;
+        boolean hasSnapshot = existingFeatures != null;
 
         sb.append("echo \"[INFO] mode=")
                 .append(enable ? (partial ? "apply-changed" : "apply-all") : "reset")
@@ -84,15 +110,73 @@ public final class TweakCommands {
             }
             launcher = true;
             sysui = true;
+            restartAnimApps = true;
         }
 
-        for (Tweak t : Tweak.allRootTweaks()) {
-            if (partial && !onlyKeys.contains(t.prefKey)) continue;
-            boolean on = enable && Prefs.getOpt(ctx, t.prefKey, t.defaultEnabled);
-            sb.append(on ? t.enableCmd : t.disableCmd).append('\n');
-            launcher |= t.restartLauncher;
-            sysui |= t.restartSystemUi;
-            needsBlur |= on && t.requiresBaseBlur;
+        List<String> jobs = new ArrayList<>();
+        List<String> extraCmds = new ArrayList<>();
+
+        for (Tweak t : TweakCatalog.allRootTweaks()) {
+            boolean anyTouched = false;
+            boolean anyEnabled = false;
+            for (int i = 0; i < t.features.length; i++) {
+                String f = t.features[i];
+                if (partial && !onlyFeatures.contains(f)) continue;
+                anyTouched = true;
+                String shortName = Tweak.shortLabel(f);
+                boolean targetOn = enable && Prefs.getFeatureOpt(ctx, t, i);
+                if (targetOn) {
+                    anyEnabled = true;
+                    String desired = t.featureParams[i] == null ? "" : t.featureParams[i];
+                    if (hasSnapshot && existingFeatures.containsKey(f)) {
+                        String cur = existingFeatures.get(f);
+                        if (paramsMatch(desired, cur)) {
+                            sb.append("echo \"[SKIP] ").append(shortName).append("\"\n");
+                        } else {
+                            jobs.add(insertFeature(f, desired, shortName));
+                        }
+                    } else if (hasSnapshot) {
+                        jobs.add(insertFeatureOnly(f, desired, shortName));
+                    } else {
+                        jobs.add(insertFeature(f, desired, shortName));
+                    }
+                } else {
+                    if (hasSnapshot && !existingFeatures.containsKey(f)) {
+                        sb.append("echo \"[SKIP] ").append(shortName).append(" (already off)\"\n");
+                    } else {
+                        jobs.add(deleteFeature(f, shortName));
+                    }
+                }
+            }
+            if (anyTouched) {
+                launcher |= t.restartLauncher;
+                sysui |= t.restartSystemUi;
+                needsBlur |= anyEnabled && t.requiresBaseBlur;
+                if (enable && anyEnabled && t.extraEnableCmd != null) {
+                    extraCmds.add(t.extraEnableCmd);
+                } else if (!enable && t.extraDisableCmd != null) {
+                    extraCmds.add(t.extraDisableCmd);
+                } else if (enable && !anyEnabled && Prefs.countEnabledFeatures(ctx, t) == 0
+                        && t.extraDisableCmd != null) {
+                    extraCmds.add(t.extraDisableCmd);
+                }
+            }
+        }
+
+        if (!jobs.isEmpty()) {
+            sb.append("echo \"[INFO] running ").append(jobs.size())
+                    .append(" flag op(s) across ").append(Math.min(PARALLEL_WORKERS, jobs.size()))
+                    .append(" workers\"\n");
+            for (int i = 0; i < jobs.size(); i++) {
+                sb.append("(\n").append(jobs.get(i)).append("\n) &\n");
+                if ((i + 1) % PARALLEL_WORKERS == 0 || i == jobs.size() - 1) {
+                    sb.append("wait\n");
+                }
+            }
+        }
+
+        for (String extra : extraCmds) {
+            sb.append(extra).append('\n');
         }
 
         if (needsBlur) {
@@ -103,17 +187,40 @@ public final class TweakCommands {
             sb.append("echo \"[RESTART] Restarting launcher\"\n");
             sb.append("am force-stop com.android.launcher </dev/null >/dev/null 2>&1 || echo \"[ERR] launcher restart failed\"\n");
         }
+        if (restartAnimApps) {
+            for (String pkg : ANIM_DEPENDENT_APPS) {
+                sb.append("if pidof ").append(pkg).append(" >/dev/null 2>&1; then ")
+                        .append("am force-stop ").append(pkg)
+                        .append(" </dev/null >/dev/null 2>&1 && echo \"[RESTART] Stopped ").append(pkg).append("\" || true; fi\n");
+            }
+        }
         if (sysui) {
             sb.append("echo \"[RESTART] Restarting SystemUI\"\n");
             sb.append("am crash com.android.systemui </dev/null >/dev/null 2>&1 || echo \"[ERR] SystemUI restart failed\"\n");
+        }
+        if (!enable) {
+            sb.append(RESETPROP_FIND);
+            sb.append("if [ -n \"$RP\" ]; then\n");
+            sb.append("  \"$RP\" --delete ro.oplus.animationlevel >/dev/null 2>&1 || true\n");
+            sb.append("  \"$RP\" --delete ro.oplus.gaussianlevel >/dev/null 2>&1 || true\n");
+            sb.append("  \"$RP\" -n ro.oplus.lightos true >/dev/null 2>&1 || true\n");
+            sb.append("  echo \"[DEL] restored stock ro.oplus.* tier props\"\n");
+            sb.append("fi\n");
         }
         sb.append("echo \"[DONE] Finished\"\n");
         return sb.toString();
     }
 
+    public static boolean paramsMatch(String desired, String actual) {
+        String d = desired == null ? "" : desired.trim();
+        String a = actual == null ? "" : actual.trim();
+        if (d.isEmpty()) return a.isEmpty() || "NULL".equalsIgnoreCase(a);
+        return d.equals(a);
+    }
+
     private static void appendBaseBlurIfNeeded(Context ctx, StringBuilder sb) {
         StringBuilder blurCmd = new StringBuilder();
-        for (Tweak t : Tweak.ALL) {
+        for (Tweak t : TweakCatalog.ALL) {
             if ("opt_reload_ui".equals(t.prefKey)) continue;
             if (!Prefs.getOpt(ctx, t.prefKey, t.defaultEnabled)) continue;
             if (blurCmd.length() > 0) blurCmd.append(" && ");

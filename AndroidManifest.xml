@@ -14,8 +14,9 @@
 
     <application
         android:label="ReColor"
-        android:icon="@drawable/ic_launcher"
-        android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+        android:icon="@mipmap/ic_launcher"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:theme="@style/Theme.ReColor"
         android:allowBackup="false">
 
         <activity
@@ -63,5 +64,11 @@
             android:name=".service.ReapplyJobService"
             android:permission="android.permission.BIND_JOB_SERVICE"
             android:exported="false" />
+
+        <provider
+            android:name=".data.ReportProvider"
+            android:authorities="com.amitxd.glasstoggle.reports"
+            android:exported="false"
+            android:grantUriPermissions="true" />
     </application>
 </manifest>

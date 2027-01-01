@@ -5,6 +5,7 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.os.Bundle;
+import android.text.SpannableStringBuilder;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
@@ -15,9 +16,12 @@ import com.amitxd.glasstoggle.adb.GlassRunner;
 import com.amitxd.glasstoggle.adb.RootRunner;
 import com.amitxd.glasstoggle.data.Prefs;
 import com.amitxd.glasstoggle.data.Tweak;
+import com.amitxd.glasstoggle.data.TweakCatalog;
+import com.amitxd.glasstoggle.ui.LogFormatter;
 import com.amitxd.glasstoggle.ui.UiTheme;
 
 public final class AdbTweaksActivity extends Activity {
+    private static final int MAX_LOG_CHARS = 16384;
     private UiTheme ui;
     private TextView feedback;
     private TextView applyBtn;
@@ -25,6 +29,7 @@ public final class AdbTweaksActivity extends Activity {
     private LinearLayout logCard;
     private TextView logText;
     private final StringBuilder logBuf = new StringBuilder();
+    private final SpannableStringBuilder renderedLog = new SpannableStringBuilder();
     private boolean busy = false;
 
     @Override
@@ -37,7 +42,7 @@ public final class AdbTweaksActivity extends Activity {
 
         ScrollView scroll = new ScrollView(this);
         scroll.setVerticalScrollBarEnabled(false);
-        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.setOverScrollMode(View.OVER_SCROLL_ALWAYS);
         scroll.setFillViewport(true);
 
         LinearLayout col = new LinearLayout(this);
@@ -46,7 +51,8 @@ public final class AdbTweaksActivity extends Activity {
         col.setLayoutParams(new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         LayoutTransition lt = new LayoutTransition();
-        lt.setDuration(180);
+        lt.setDuration(260);
+        lt.setInterpolator(LayoutTransition.CHANGING, ui.moveEase);
         lt.enableTransitionType(LayoutTransition.CHANGING);
         col.setLayoutTransition(lt);
         ui.setupEdgeToEdge(scroll, col, 18);
@@ -79,7 +85,17 @@ public final class AdbTweaksActivity extends Activity {
         col.addView(feedback);
 
         TextView[] outLog = new TextView[1];
-        logCard = ui.logCard(outLog, () -> logBuf.setLength(0));
+        logCard = ui.logCard(
+                outLog,
+                () -> {
+                    logBuf.setLength(0);
+                    renderedLog.clear();
+                },
+                () -> {
+                    String report = LogFormatter.buildDiagnosticReport(
+                            this, "ADB tweaks", null, logBuf.toString());
+                    ui.shareLogFile("recolor-adb-log", report);
+                });
         logText = outLog[0];
         col.addView(logCard);
 
@@ -92,11 +108,11 @@ public final class AdbTweaksActivity extends Activity {
         col.addView(buildTweaksCard());
 
         col.addView(ui.noteCard(
-                "How ADB tweaks persist",
-                "• debug.systemui.gaussblur_level defaults to empty (-1), falling back to persist.sys.oplus.anim_level (3 = low blur).\n"
-                        + "• debug.* properties reset on reboot, so keep \"Auto-apply on reboot\" enabled on the home screen — or set persist.sys.oplus.anim_level = 1 or 2 in Root tweaks for reboot-persistent blur without ADB.\n"
-                        + "• settings keys (material blur, window blur, wallpaper blur) stay saved across reboots.\n"
-                        + "• Wireless debugging turns off automatically right after each run."));
+                "Notes",
+                "• Only use Gaussian blur (debug.systemui.gaussblur_level) when you are on stock animation level 3. If you are on level 1 or 2 in Root tweaks, skip it — stacking both is redundant and can add lag or override conflicts.\n"
+                        + "• debug.* properties reset on reboot, so keep \"Auto-apply on reboot\" enabled on the home screen if you rely on it.\n"
+                        + "• Settings keys (material blur, window blur, wallpaper blur) persist across reboots.\n"
+                        + "• Wireless debugging turns off automatically right after each run. Use Share .txt in Logs when reporting errors."));
 
         scroll.addView(col);
         root.addView(scroll);
@@ -128,8 +144,8 @@ public final class AdbTweaksActivity extends Activity {
 
     private LinearLayout buildTweaksCard() {
         LinearLayout card = ui.cosCard();
-        for (int i = 0; i < Tweak.ALL.length; i++) {
-            final Tweak t = Tweak.ALL[i];
+        for (int i = 0; i < TweakCatalog.ALL.length; i++) {
+            final Tweak t = TweakCatalog.ALL[i];
             if (i > 0) card.addView(ui.cosDivider());
             card.addView(ui.toggleRow(t.title, t.settingLabel, t.description,
                     Prefs.getOpt(this, t.prefKey, t.defaultEnabled), 15, 14,
@@ -138,12 +154,30 @@ public final class AdbTweaksActivity extends Activity {
         return card;
     }
 
+    private boolean isAliveUi() {
+        return !isFinishing() && !isDestroyed();
+    }
+
     private void appendLog(String line) {
+        if (!isAliveUi()) return;
+        if (logBuf.length() > MAX_LOG_CHARS) {
+            int drop = logBuf.indexOf("\n", logBuf.length() - MAX_LOG_CHARS / 2);
+            if (drop > 0) logBuf.delete(0, drop + 1);
+            renderedLog.clear();
+            renderedLog.append(LogFormatter.formatConsole(ui, logBuf.toString()));
+        }
         if (logBuf.length() > 0) logBuf.append('\n');
         logBuf.append(line);
-        logText.setText(logBuf.toString());
+        LogFormatter.appendConsoleLine(ui, renderedLog, line);
+        logText.setText(renderedLog);
         if (logCard.getVisibility() != View.VISIBLE) {
             logCard.setVisibility(View.VISIBLE);
+        }
+        if (logText.getParent() instanceof ScrollView) {
+            ScrollView sv = (ScrollView) logText.getParent();
+            sv.post(() -> {
+                if (isAliveUi()) sv.fullScroll(View.FOCUS_DOWN);
+            });
         }
     }
 
@@ -159,6 +193,7 @@ public final class AdbTweaksActivity extends Activity {
     private void runAdb(boolean enable) {
         if (busy) return;
         logBuf.setLength(0);
+        renderedLog.clear();
         logText.setText("");
         setBusy(true);
         appendLog(enable ? "$ apply adb tweaks" : "$ reset adb tweaks");

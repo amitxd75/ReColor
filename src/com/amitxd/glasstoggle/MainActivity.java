@@ -25,7 +25,7 @@ import android.widget.TextView;
 import com.amitxd.glasstoggle.adb.GlassRunner;
 import com.amitxd.glasstoggle.adb.RootRunner;
 import com.amitxd.glasstoggle.data.Prefs;
-import com.amitxd.glasstoggle.data.Tweak;
+import com.amitxd.glasstoggle.data.TweakCatalog;
 import com.amitxd.glasstoggle.service.PairingReplyReceiver;
 import com.amitxd.glasstoggle.ui.UiTheme;
 
@@ -237,7 +237,7 @@ public final class MainActivity extends Activity {
         TextView[] outBadge = new TextView[1];
         card.addView(ui.navRow(
                 "View ADB tweaks",
-                Tweak.ALL.length + " no-root blur & UI flags",
+                TweakCatalog.ALL.length + " no-root blur & UI flags",
                 "No root",
                 ui.okColor,
                 ui.okSoft,
@@ -250,7 +250,7 @@ public final class MainActivity extends Activity {
         card.addView(ui.cosDivider());
         card.addView(ui.navRow(
                 "View root tweaks",
-                Tweak.rootTotalCount() + " grouped flags & anim_level",
+                TweakCatalog.rootTotalCount() + " grouped flags & anim_level",
                 "Root",
                 ui.warnColor,
                 ui.warnSoft,

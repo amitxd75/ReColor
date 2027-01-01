@@ -1,88 +1,45 @@
 # ReColor
 
-Enable ColorOS frosted glass blur without root, plus optional grouped root flags for Stacked Recents, Live Alerts, Launcher motion, SystemUI blur, and Wallpapers on Android 16–17.
+ColorOS blur, animation, and `AppFeatureProvider` tweaks for Android 16–17 — works without root via Wireless ADB, with optional KernelSU / Magisk root controls.
 
-Download the latest APK from [Releases](https://github.com/amitxd75/ReColor/releases).
+Download from [Releases](https://github.com/amitxd75/ReColor/releases). Tested on **ColorOS 17 / Android 17** (`RMX5070`, arm64).
 
-> **Caution — read before using**
-> - Tested on **ColorOS 17 / Android 17** (`RMX5070`, arm64). Other devices or OEM skins may ignore flags or behave differently.
-> - Applying/resetting restarts **SystemUI** (and **Launcher** for launcher/wallpaper tweaks), so your screen will flicker briefly.
-> - By default, `AppFeatureProvider` flags reset on reboot (ColorOS rebuilds `/data/system/config_feature.db` on every boot).
-> - **Optional — Enable persist pinned (root once):** OFF by default. When enabled, ReColor stages `config_feature.db`, backs it up once to `/data/system/config_feature.db.recolor_bak`, and installs SQLite triggers (`recolor_pinned`) after `PRAGMA integrity_check` so enabled `AppFeatureProvider` flags survive reboots **without root**. For persistent SystemUI blur without Wireless ADB, use `persist.sys.oplus.anim_level = 1` or `2`.
-> - Lower `anim_level` (`1` or `2`) runs heavier real-time GPU blur every frame at 120 Hz. On mid-range GPUs (like Adreno 810), expect slightly higher GPU/battery usage during active UI switching and occasional frame drops compared to stock `3`.
-> - This app does **not** install LSPosed or modify `/system` / `/vendor`. Everything it writes is reversible via **Reset** or restoring the backup.
+## What survives a reboot
 
-## Is it permanent? (What survives a reboot)
-
-| Change | Storage | Survives reboot? | Needs root? |
+| Tweak | Storage | Survives reboot? | Needs root? |
 | --- | --- | --- | --- |
-| `debug.systemui.gaussblur_level` | `debug.*` prop | **No** (auto-reapplied by ReColor if enabled) | No (ADB) |
-| `system_material_blur_enable` | `settings system` | **Yes** | No (ADB) |
-| `system_material_stroke_enable` | `settings system` | **Yes** | No (ADB) |
-| `disable_window_blurs` | `settings global` | **Yes** | No (ADB) |
-| `animationBlurrySwitch` | `settings system` | **Yes** | No (ADB) |
-| `key_recent_style` | `settings secure` | **Yes** | No (ADB) |
-| `persist.sys.oplus.anim_level` | `persist.*` prop | **Yes** (even after losing temp root) | **Yes** |
-| `AppFeatureProvider` flags | `/data/system/config_feature.db` | **No** by default · **Yes** with **Enable persist pinned** | **Yes** (once if pinned) |
-
-## What it does
-- **No-root (ADB mode):** Briefly turns on Wireless debugging, applies your selected blur tweaks over local ADB, restarts SystemUI, turns Wireless debugging back off, and closes itself.
-- **Root mode (KernelSU / Magisk):** If root is granted to ReColor, **ADB pairing is bypassed automatically** — even the ADB blur tweaks run directly via `su`. Tap **View root tweaks** to toggle curated `AppFeatureProvider` groups and `persist.sys.oplus.anim_level` with live command output and a **Check** button to inspect active device values.
-
-<details>
-<summary>ADB tweaks (No root — bypassed via <code>su</code> if rooted)</summary>
-
-- Gaussian blur (`debug.systemui.gaussblur_level = 1`)
-- Material blur (`system_material_blur_enable = 1`)
-- Window blurs (`disable_window_blurs = 0`)
-- Wallpaper app-open blur (`animationBlurrySwitch = 1`, default on)
-- SystemUI reload (`am crash com.android.systemui`)
-
-</details>
-
-<details>
-<summary>Root tweaks (11 grouped toggles · 26 active flags + optional persistence)</summary>
-
-- **System properties (persists on reboot):**
-  - Animation level (`persist.sys.oplus.anim_level` = `1` flagship / `2` balanced + lockscreen album-art blur / `3` stock)
-  - Enable persist pinned *(optional, off by default)* — pins enabled `AppFeatureProvider` flags (including typed params like `int:2` and `String:FULL_WEIGHT`) via SQLite triggers in `config_feature.db` so they survive reboots without root
-- **AppFeatureProvider · Launcher (6 toggles · 9 flags):**
-  - Stacked Recents (`com.android.launcher.support_stack_recents` + `key_recent_style = stacked`, default on)
-  - Launcher blur (`com.oplus.blur.support_upgrade_anim_material_blur` + `com.android.launcher.support_dynamic_blur`)
-  - Treat tier A as A+ (`com.android.launcher.animation_level_a_as_a_plus`)
-  - Spring app-open (`com.android.launcher.support_spring_animation_app_start`)
-  - High-tier device flag (`com.android.launcher.DEVICE_LEVEL_HIGH`)
-  - Flagship launcher motion (`APP_LAUNCH_S_ANIMATION`, `spring_animation_in_anim_thread`, `recent_ux_optimization`)
-- **AppFeatureProvider · SystemUI (4 toggles · 6 flags):**
-  - Live Alerts effects (`com.oplus.systemui.livealert_effect_light.enable` + `com.android.systemui.notification_capsule_meta_ball`, default on)
-  - Texture & light effect (`com.oplus.appcompat.texture_effect.Enable`, default on)
-  - Volume & bouncer blur (`com.android.systemui.volume_dynamic_blur.enable` + `com.android.systemui.enable_bouncer_wallpaper_blur`)
-  - Capsule & notification rim (`com.oplus.systemui.enable_lightfeature_notificationshade` + `system_material_stroke_enable = 1`, default on)
-- **AppFeatureProvider · Wallpapers (1 toggle · 11 flags, off by default):**
-  - Wallpaper & theme extras (`weather_mountain_wallpaper`, `livephoto_wallpaper`, `video_wallpaper`, `intuition_wallpaper`, `clock_photoframe_theme`, `ai_smart_layout`, `ai_camera_movement`, `wallpaper_blur = int:2`, `os_version_type = String:FULL_WEIGHT`, `online_wallpaper`, `online_theme`)
-
-</details>
+| `debug.systemui.gaussblur_level` | `debug.*` prop | No *(auto-reapplied if enabled)* | No (ADB) |
+| `system_material_blur_enable` / `stroke` | `settings system` | Yes | No (ADB) |
+| `disable_window_blurs` | `settings global` | Yes | No (ADB) |
+| `animationBlurrySwitch` | `settings system` | Yes | No (ADB) |
+| `key_recent_style` | `settings secure` | Yes | Root group |
+| `persist.sys.oplus.anim_level` | `persist.*` prop | Yes | Yes |
+| `AppFeatureProvider` flags | `config_feature.db` | Optional *(via **Persist across reboots**)* | Yes (once) |
+| `ro.oplus.*` tier overrides | RAM via `resetprop -n` | No *(soft reboot resets on full boot)* | Yes |
 
 ## Features
-- Separate **View ADB tweaks** and **View root tweaks** screens
-- **Automatic root bypass** — hides ADB setup when root is granted
-- **Apply-only-changed** tracking (`Apply (N)`) for fast, surgical updates
-- Typed `AppFeatureProvider` parameter support (`boolean:true`, `int:2`, `String:FULL_WEIGHT`, and valueless flags)
-- Auto-enables base ADB blur props when turning on blur/Live Alerts root toggles
-- Collapsible monospace **Output** card with **Hide / Show**, **Copy**, and **Clear**
-- Live **Check** button in Root tweaks showing `[ON ]`, `[PRT]`, or `[OFF]` per group with exact name+param matching
-- **Glass UI** Quick Settings tile & optional **Auto-apply on reboot**
+- **No-root ADB mode:** toggles Wireless debugging, applies selected blur tweaks locally, restarts SystemUI, and turns Wireless debugging back off.
+- **Auto root bypass:** when root is granted, ADB pairing is skipped and tweaks run directly via `su`.
+- **Animation level slider (`1 · Flagship`, `2 · Balanced`, `3 · Stock`):** restarts Launcher, SystemUI, and running Wallpapers, Settings, or ODialer processes so cached values stay in sync.
+- **Flagship unlock tier *(optional, temp root)*:** overrides `ro.oplus.lightos=false`, `ro.oplus.animationlevel=3`, and `ro.oplus.gaussianlevel=3` via `resetprop -n` + soft reboot to restore Launcher's unlock animation at `anim_level = 1–2`.
+- **6 expandable Root groups (26 flags):** toggle whole categories or pick individual flags, tap `(i)` for exact flag details and `anim_level` compatibility.
+- **Fast parallel Apply:** queries live state once, skips unchanged flags, and runs updates in parallel batches of 6.
+- **Scrollable Logs + Share `.txt`:** live colored console with auto-scroll, **Copy**, **Clear**, and a full raw diagnostic report exported as a `.txt` file.
 
-## How to use
-1. Install `ReColor-v*.apk` on an arm64 ColorOS phone running Android 16–17.
-   - If upgrading from an APK signed with a different key, uninstall the old version first.
-2. **No-root:** open ReColor, tap **Open settings**, turn on **Wireless debugging**, tap **Pair device with pairing code**, then tap **Start pairing notification** in ReColor and enter the 6-digit code.
-3. Tap **Apply blur** (or open **View ADB tweaks** to choose flags and view output).
-4. **Root:** allow **ReColor** in KernelSU Manager (or Magisk). ReColor will automatically hide ADB setup and run tweaks directly via `su`. Open **View root tweaks**, pick what you want, and tap **Apply** (or **Check** to inspect live values).
+## Good to know
+- Lower `anim_level` (`1` or `2`) increases real-time GPU blur cost at 120 Hz, which can mean minor frame drops and slightly higher battery use on mid-range GPUs.
+- If you are on `anim_level = 1` or `2`, skip `debug.systemui.gaussblur_level` in ADB tweaks — stacking it on top is redundant and can add lag.
+- Some app elements (e.g., Settings top search bar blur) are gated by compiled layout XML and cannot be forced by flags or props.
+- Does **not** modify `/system` or `/vendor` or install LSPosed.
 
-## How to revert everything
-- **In-app (recommended):** Tap **Reset** in **ADB tweaks** and **Reset** in **Root tweaks**. Root Reset drops SQLite persistence triggers *before* deleting flags, clears legacy props (`persist.debug.new_unlock_anim`, `persist.sys.oplus.classic_anim_level`), resets `persist.sys.oplus.anim_level` to stock `3`, and restarts Launcher + SystemUI.
-- **Manual DB restore (if needed via root ADB):**
+## Usage
+1. Install `ReColor-v*.apk` (uninstall first if switching signing keys).
+2. **No-root:** pair once via Wireless debugging using the pairing notification, then tap **Apply blur**.
+3. **Root:** allow ReColor in KernelSU / Magisk Manager, open **Root tweaks**, pick your options, and tap **Apply** or **Check**.
+
+## Revert
+- Tap **Reset** in **ADB tweaks** and **Root tweaks** (drops SQLite persistence triggers before deleting flags, restores `anim_level = 3` and stock `ro.oplus.*` tier props, and restarts Launcher + SystemUI).
+- Manual DB restore (root ADB):
   ```sh
   su -c '
   cp -p /data/system/config_feature.db.recolor_bak /data/system/config_feature.db
@@ -92,7 +49,6 @@ Download the latest APK from [Releases](https://github.com/amitxd75/ReColor/rele
   sync && reboot
   '
   ```
-- Since `config_feature.db` lives on `/data`, a factory reset also restores stock defaults automatically.
 
 ## Build from source
 Requires Android SDK `platforms;android-36`, `build-tools;36.0.0`, and JDK 11+.
