@@ -2,11 +2,13 @@ package com.amitxd.glasstoggle;
 
 import android.animation.LayoutTransition;
 import android.app.Activity;
+import android.app.Dialog;
 import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputFilter;
@@ -15,6 +17,7 @@ import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
@@ -22,12 +25,14 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import com.amitxd.glasstoggle.adb.AppUpdater;
 import com.amitxd.glasstoggle.adb.GlassRunner;
 import com.amitxd.glasstoggle.adb.RootRunner;
 import com.amitxd.glasstoggle.data.Prefs;
 import com.amitxd.glasstoggle.data.TweakCatalog;
 import com.amitxd.glasstoggle.service.PairingReplyReceiver;
 import com.amitxd.glasstoggle.ui.UiTheme;
+import java.util.Locale;
 
 public final class MainActivity extends Activity {
     private UiTheme ui;
@@ -45,6 +50,9 @@ public final class MainActivity extends Activity {
     private boolean rootReady = false;
     private TextView adbBadge;
     private TextView optBadge;
+    private TextView updateSub;
+    private TextView updateBadge;
+    private boolean checkingUpdate = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -274,6 +282,20 @@ public final class MainActivity extends Activity {
                     startActivity(new Intent(this, RootTweaksActivity.class));
                     overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
                 }));
+        card.addView(ui.cosDivider());
+        TextView[] outUpdBadge = new TextView[1];
+        LinearLayout updRow = ui.navRow(
+                "Check for updates",
+                "v" + AppUpdater.currentVersion(this) + " · GitHub Releases",
+                "Update",
+                ui.accent,
+                ui.accentSoft,
+                outUpdBadge,
+                v -> checkForUpdates());
+        updateBadge = outUpdBadge[0];
+        LinearLayout updTextCol = (LinearLayout) updRow.getChildAt(0);
+        updateSub = (TextView) updTextCol.getChildAt(1);
+        card.addView(updRow);
         return card;
     }
 
@@ -420,6 +442,123 @@ public final class MainActivity extends Activity {
                         finishAndRemoveTask();
                         System.exit(0);
                     }
+                }));
+    }
+
+    private void checkForUpdates() {
+        if (checkingUpdate || busy) return;
+        checkingUpdate = true;
+        if (updateSub != null) updateSub.setText("Checking GitHub Releases…");
+        if (updateBadge != null) updateBadge.setText("Checking…");
+        AppUpdater.checkLatestAsync(this, (info, hasUpdate, error) -> runOnUiThread(() -> {
+            checkingUpdate = false;
+            if (isFinishing() || isDestroyed()) return;
+            if (error != null) {
+                if (updateSub != null) updateSub.setText("Check failed: " + error);
+                if (updateBadge != null) updateBadge.setText("Retry");
+                return;
+            }
+            if (!hasUpdate) {
+                if (updateSub != null) updateSub.setText("Up to date · v" + AppUpdater.currentVersion(this));
+                if (updateBadge != null) updateBadge.setText("Latest");
+                return;
+            }
+            if (updateSub != null) updateSub.setText("Update available · " + info.tagName);
+            if (updateBadge != null) updateBadge.setText(info.tagName);
+            showUpdateDialog(info);
+        }));
+    }
+
+    private void showUpdateDialog(final AppUpdater.ReleaseInfo info) {
+        Dialog dialog = new Dialog(this);
+        dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+
+        LinearLayout card = ui.cosCard();
+        card.setPadding(ui.dp(22), ui.dp(20), ui.dp(22), ui.dp(18));
+        card.addView(ui.text("Update available · " + info.tagName, 18, ui.textPrimary, ui.medium()));
+
+        String sizeStr = info.apkSize > 0
+                ? String.format(Locale.US, "%.1f MB", info.apkSize / (1024f * 1024f))
+                : "APK";
+        String method = rootReady ? "via root" : "via Wireless ADB";
+        String notes = info.notes.isEmpty() ? "Bug fixes and improvements." : info.notes;
+        TextView desc = ui.text(notes + "\n\nSize: " + sizeStr + " · installs " + method,
+                13.5f, ui.textSecondary, Typeface.DEFAULT);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        dlp.topMargin = ui.dp(8);
+        card.addView(desc, dlp);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.END);
+        row.setPadding(0, ui.dp(18), 0, 0);
+
+        TextView later = ui.pillButton("Later", ui.subtleFill, ui.textPrimary);
+        later.setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(10));
+        later.setOnClickListener(v -> dialog.dismiss());
+        row.addView(later);
+
+        TextView installBtn = ui.pillButton("Download & install", ui.accent, Color.WHITE);
+        installBtn.setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(10));
+        LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ilp.setMarginStart(ui.dp(8));
+        installBtn.setOnClickListener(v -> {
+            dialog.dismiss();
+            startUpdateInstall(info);
+        });
+        row.addView(installBtn, ilp);
+        card.addView(row);
+
+        dialog.setContentView(card);
+        if (dialog.getWindow() != null) {
+            dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+            dialog.getWindow().setLayout(getResources().getDisplayMetrics().widthPixels - ui.dp(40),
+                    ViewGroup.LayoutParams.WRAP_CONTENT);
+        }
+        dialog.show();
+    }
+
+    private void startUpdateInstall(final AppUpdater.ReleaseInfo info) {
+        if (!rootReady && !Prefs.isPaired(this)) {
+            if (updateSub != null) updateSub.setText("Pair Wireless ADB below first");
+            ui.showAnimated(feedback, "Pair Wireless debugging first to install updates.", ui.warnColor);
+            scroll.post(() -> scroll.smoothScrollTo(0, Math.max(0, pairSectionLabel.getTop() - ui.dp(16))));
+            return;
+        }
+        checkingUpdate = true;
+        if (updateSub != null) updateSub.setText("Downloading " + info.tagName + "… 0%");
+        if (updateBadge != null) updateBadge.setText("Downloading");
+        AppUpdater.downloadApkAsync(this, info,
+                pct -> runOnUiThread(() -> {
+                    if (!isFinishing() && !isDestroyed() && updateSub != null) {
+                        updateSub.setText("Downloading " + info.tagName + "… " + pct + "%");
+                    }
+                }),
+                (apkFile, error) -> runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    if (error != null || apkFile == null) {
+                        checkingUpdate = false;
+                        if (updateSub != null) updateSub.setText("Download failed: " + error);
+                        if (updateBadge != null) updateBadge.setText("Retry");
+                        return;
+                    }
+                    if (updateSub != null) updateSub.setText("Installing " + info.tagName + "…");
+                    if (updateBadge != null) updateBadge.setText("Installing");
+                    AppUpdater.installAsync(this, apkFile,
+                            step -> runOnUiThread(() -> {
+                                if (!isFinishing() && !isDestroyed() && updateSub != null) {
+                                    updateSub.setText(step);
+                                }
+                            }),
+                            (ok, msg) -> runOnUiThread(() -> {
+                                checkingUpdate = false;
+                                if (isFinishing() || isDestroyed()) return;
+                                if (updateSub != null) updateSub.setText(msg);
+                                if (updateBadge != null) updateBadge.setText(ok ? "Restarting" : "Retry");
+                                ui.showAnimated(feedback, msg, ok ? ui.okColor : ui.errColor);
+                            }));
                 }));
     }
 }

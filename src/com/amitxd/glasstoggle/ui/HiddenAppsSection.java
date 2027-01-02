@@ -41,6 +41,7 @@ public final class HiddenAppsSection {
     private final Map<String, TextView> removeBtns = new HashMap<>();
     private final Map<String, Switch> gestureSwitches = new HashMap<>();
     private final Map<String, Boolean> gestureActive = new HashMap<>();
+    private final Map<String, Boolean> appActive = new HashMap<>();
     private boolean syncing = false;
 
     public HiddenAppsSection(Activity activity, UiTheme ui, Host host) {
@@ -92,12 +93,15 @@ public final class HiddenAppsSection {
         textCol.addView(sub);
         top.addView(textCol, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
+        String sourcePath = app.usesAppV2Mount()
+                ? HiddenAppCatalog.APP_V2_XML + "\n" + app.romApkPath
+                : app.romApkPath + "\n" + app.oplusFeature;
         View info = ui.infoButton(v -> ui.showInfoDialog(
                 app.title,
                 app.infoText,
-                "ROM app", ACCENT, ui.subtleFill,
+                app.usesAppV2Mount() ? "Per-boot" : "ROM app", ACCENT, ui.subtleFill,
                 app.helperPkg.isEmpty() ? app.pkg : app.pkg + "\nHelper: " + app.helperLabel,
-                app.romApkPath + "\n" + app.oplusFeature));
+                sourcePath));
         top.addView(info, new LinearLayout.LayoutParams(ui.dp(28), ui.dp(28)));
         box.addView(top);
 
@@ -147,6 +151,39 @@ public final class HiddenAppsSection {
         for (HiddenAppCatalog.HiddenApp app : HiddenAppCatalog.ALL) {
             HiddenAppRunner.HiddenAppState st = states.get(app.id);
             if (st == null) continue;
+            if (app.usesAppV2Mount()) {
+                boolean ready = st.installed && st.helperInstalled;
+                if (ready && (st.persisted || st.featureMounted)) active++;
+                appActive.put(app.id, ready);
+                TextView sub = subs.get(app.id);
+                if (sub != null) {
+                    if (!st.romApkExists && !ready) {
+                        sub.setText("ROM APK not found on this device");
+                    } else if (!ready && !st.featureMounted) {
+                        sub.setText("Unhides ROM Contacts & InCallUI (no Core Patch)");
+                    } else if (!ready) {
+                        sub.setText("Mounted · waiting for preload scan");
+                    } else if (!st.persisted) {
+                        sub.setText("Loaded · tap Persist & set default");
+                    } else if (!st.roleActive) {
+                        sub.setText("Persisted · tap Set default to activate");
+                    } else {
+                        sub.setText("Active · persisted in /data/app/ & default dialer");
+                    }
+                }
+                TextView ib = installBtns.get(app.id);
+                if (ib != null) {
+                    String label = !ready ? "Enable"
+                            : (!st.persisted ? "Persist & default" : (st.roleActive ? "Re-apply" : "Set default"));
+                    boolean canTap = rootOk && (ready || (!st.featureMounted && st.romApkExists));
+                    setBtn(ib, label, canTap);
+                }
+                TextView rb = removeBtns.get(app.id);
+                if (rb != null) {
+                    setBtn(rb, "Disable", rootOk && (st.featureMounted || st.persisted || ready));
+                }
+                continue;
+            }
             if (st.installed) active++;
             TextView sub = subs.get(app.id);
             if (sub != null) {
@@ -162,16 +199,11 @@ public final class HiddenAppsSection {
             }
             TextView ib = installBtns.get(app.id);
             if (ib != null) {
-                boolean canInstall = rootOk && (st.installed || st.romApkExists);
-                ib.setText(st.installed ? "Repair" : "Install");
-                ib.setEnabled(canInstall);
-                ib.setAlpha(canInstall ? 1f : 0.45f);
+                setBtn(ib, st.installed ? "Repair" : "Install", rootOk && (st.installed || st.romApkExists));
             }
             TextView rb = removeBtns.get(app.id);
             if (rb != null) {
-                boolean canRemove = rootOk && st.installed;
-                rb.setEnabled(canRemove);
-                rb.setAlpha(canRemove ? 1f : 0.45f);
+                setBtn(rb, "Remove", rootOk && st.installed);
             }
             Switch gSw = gestureSwitches.get(app.id);
             if (gSw != null) {
@@ -197,18 +229,23 @@ public final class HiddenAppsSection {
 
     private void runAction(final HiddenAppCatalog.HiddenApp app, final boolean install) {
         if (host.isBusy()) return;
+        if (app.usesAppV2Mount()) {
+            boolean ready = Boolean.TRUE.equals(appActive.get(app.id));
+            if (install && ready) {
+                host.setBusy(true);
+                host.showLog("$ persisting & activating " + app.title + "...");
+                host.showFeedback("Persisting & setting default…", ui.textSecondary);
+                HiddenAppRunner.activateAppV2Packages(app, uiLogger(), uiDone(true));
+            } else {
+                confirmAppV2Mount(app, install);
+            }
+            return;
+        }
         host.setBusy(true);
         host.showLog((install ? "$ installing " : "$ removing ") + app.title + "...");
         host.showFeedback((install ? "Installing " : "Removing ") + app.title + "…", ui.textSecondary);
-        RootRunner.LogListener log = line -> activity.runOnUiThread(() -> {
-            if (host.isAlive()) host.appendLog(line);
-        });
-        GlassRunner.Callback done = (ok, msg) -> activity.runOnUiThread(() -> {
-            if (!host.isAlive()) return;
-            host.setBusy(false);
-            host.showFeedback(msg, ok ? ui.okColor : ui.errColor);
-            host.requestRefresh();
-        });
+        RootRunner.LogListener log = uiLogger();
+        GlassRunner.Callback done = uiDone(true);
         if (install) {
             HiddenAppRunner.install(activity.getApplicationContext(), app, log, done);
         } else {
@@ -217,17 +254,64 @@ public final class HiddenAppsSection {
     }
 
     private void confirmGesture(final HiddenAppCatalog.HiddenApp app, final boolean enable) {
+        final Switch gSw = gestureSwitches.get(app.id);
+        final boolean prev = Boolean.TRUE.equals(gestureActive.get(app.id));
+        String title = enable ? "Enable capture hook?" : "Disable capture hook?";
+        String desc = enable
+                ? "Bind-mounts oplus-feature.xml with " + app.oplusFeature + " and soft-reboots zygote (~10s, closes open apps). Enables both 3-finger swipe up and screenshot Add to Mind Space. Resets on normal reboot."
+                : "Unmounts oplus-feature.xml and soft-reboots zygote (~10s, closes open apps).";
+        showSoftRebootDialog(title, desc, enable ? ACCENT : ui.errColor,
+                () -> resetSwitch(gSw, prev),
+                () -> {
+                    if (host.isBusy()) return;
+                    host.setBusy(true);
+                    host.showLog((enable ? "$ enabling " : "$ disabling ") + app.oplusFeature + "...");
+                    host.showFeedback(enable ? "Mounting & soft rebooting…" : "Unmounting & soft rebooting…", ui.textSecondary);
+                    HiddenAppRunner.applyOplusFeatureAndSoftReboot(app.oplusFeature, enable,
+                            uiLogger(),
+                            (success, msg) -> activity.runOnUiThread(() -> {
+                                if (!host.isAlive()) return;
+                                host.setBusy(false);
+                                host.showFeedback(msg, success ? ui.okColor : ui.errColor);
+                                if (!success) {
+                                    resetSwitch(gSw, prev);
+                                } else {
+                                    gestureActive.put(app.id, enable);
+                                }
+                            }));
+                });
+    }
+
+    private void confirmAppV2Mount(final HiddenAppCatalog.HiddenApp app, final boolean enable) {
+        String title = (enable ? "Enable " : "Disable ") + app.title + "?";
+        String desc = enable
+                ? "Temporarily bind-mounts app_v2.xml without the disable entries for Contacts and InCallUI, then soft-reboots zygote (~10s). After reboot, tap Persist & default to install both to /data/app/ with no Core Patch needed."
+                : "Restores the previous default dialer, uninstalls the /data/app/ copies, unmounts app_v2.xml, and soft-reboots zygote (~10s).";
+        showSoftRebootDialog(title, desc, enable ? ACCENT : ui.errColor, null, () -> {
+            if (host.isBusy()) return;
+            host.setBusy(true);
+            host.showLog((enable ? "$ enabling " : "$ disabling ") + app.title + "...");
+            host.showFeedback(enable ? "Mounting & soft rebooting…" : "Unmounting & soft rebooting…", ui.textSecondary);
+            HiddenAppRunner.applyAppV2AndSoftReboot(app, enable,
+                    uiLogger(),
+                    (success, msg) -> activity.runOnUiThread(() -> {
+                        if (!host.isAlive()) return;
+                        host.setBusy(false);
+                        host.showFeedback(msg, success ? ui.okColor : ui.errColor);
+                        if (!success) host.requestRefresh();
+                    }));
+        });
+    }
+
+    private void showSoftRebootDialog(String title, String body, int positiveColor,
+                                      Runnable onCancel, Runnable onConfirm) {
         Dialog dialog = new Dialog(activity);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
         LinearLayout card = ui.cosCard();
         card.setPadding(ui.dp(22), ui.dp(20), ui.dp(22), ui.dp(18));
-        card.addView(ui.text(enable ? "Enable capture hook?" : "Disable capture hook?", 18, ui.textPrimary, ui.medium()));
-        TextView desc = ui.text(
-                enable
-                        ? "Bind-mounts oplus-feature.xml with " + app.oplusFeature + " and soft-reboots zygote (~10s, closes open apps). Enables both 3-finger swipe up and screenshot Add to Mind Space. Resets on normal reboot."
-                        : "Unmounts oplus-feature.xml and soft-reboots zygote (~10s, closes open apps).",
-                13.5f, ui.textSecondary, Typeface.DEFAULT);
+        card.addView(ui.text(title, 18, ui.textPrimary, ui.medium()));
+        TextView desc = ui.text(body, 13.5f, ui.textSecondary, Typeface.DEFAULT);
         LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         dlp.topMargin = ui.dp(8);
@@ -238,47 +322,27 @@ public final class HiddenAppsSection {
         row.setGravity(Gravity.END);
         row.setPadding(0, ui.dp(18), 0, 0);
 
-        final Switch gSw = gestureSwitches.get(app.id);
-        final boolean prev = Boolean.TRUE.equals(gestureActive.get(app.id));
-
         TextView cancel = ui.pillButton("Cancel", ui.subtleFill, ui.textPrimary);
         cancel.setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(10));
         cancel.setOnClickListener(v -> {
-            resetSwitch(gSw, prev);
+            if (onCancel != null) onCancel.run();
             dialog.dismiss();
         });
         row.addView(cancel);
 
-        TextView ok = ui.pillButton("Soft reboot", enable ? ACCENT : ui.errColor, Color.WHITE);
+        TextView ok = ui.pillButton("Soft reboot", positiveColor, Color.WHITE);
         ok.setPadding(ui.dp(18), ui.dp(10), ui.dp(18), ui.dp(10));
         LinearLayout.LayoutParams olp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         olp.setMarginStart(ui.dp(8));
         ok.setOnClickListener(v -> {
             dialog.dismiss();
-            if (host.isBusy()) return;
-            host.setBusy(true);
-            host.showLog((enable ? "$ enabling " : "$ disabling ") + app.oplusFeature + "...");
-            host.showFeedback(enable ? "Mounting & soft rebooting…" : "Unmounting & soft rebooting…", ui.textSecondary);
-            HiddenAppRunner.applyOplusFeatureAndSoftReboot(app.oplusFeature, enable,
-                    line -> activity.runOnUiThread(() -> {
-                        if (host.isAlive()) host.appendLog(line);
-                    }),
-                    (success, msg) -> activity.runOnUiThread(() -> {
-                        if (!host.isAlive()) return;
-                        host.setBusy(false);
-                        host.showFeedback(msg, success ? ui.okColor : ui.errColor);
-                        if (!success) {
-                            resetSwitch(gSw, prev);
-                        } else {
-                            gestureActive.put(app.id, enable);
-                        }
-                    }));
+            if (onConfirm != null) onConfirm.run();
         });
         row.addView(ok, olp);
         card.addView(row);
 
-        dialog.setOnCancelListener(d -> resetSwitch(gSw, prev));
+        if (onCancel != null) dialog.setOnCancelListener(d -> onCancel.run());
         dialog.setContentView(card);
         if (dialog.getWindow() != null) {
             dialog.getWindow().setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
@@ -286,6 +350,27 @@ public final class HiddenAppsSection {
                     ViewGroup.LayoutParams.WRAP_CONTENT);
         }
         dialog.show();
+    }
+
+    private RootRunner.LogListener uiLogger() {
+        return line -> activity.runOnUiThread(() -> {
+            if (host.isAlive()) host.appendLog(line);
+        });
+    }
+
+    private GlassRunner.Callback uiDone(final boolean refresh) {
+        return (ok, msg) -> activity.runOnUiThread(() -> {
+            if (!host.isAlive()) return;
+            host.setBusy(false);
+            host.showFeedback(msg, ok ? ui.okColor : ui.errColor);
+            if (refresh) host.requestRefresh();
+        });
+    }
+
+    private static void setBtn(TextView btn, String label, boolean enabled) {
+        btn.setText(label);
+        btn.setEnabled(enabled);
+        btn.setAlpha(enabled ? 1f : 0.45f);
     }
 
     private void resetSwitch(Switch sw, boolean val) {
