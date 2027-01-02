@@ -19,6 +19,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import com.amitxd.glasstoggle.adb.FlagshipTierScript;
 import com.amitxd.glasstoggle.adb.HiddenAppRunner;
 import com.amitxd.glasstoggle.adb.RootRunner;
 import com.amitxd.glasstoggle.data.HiddenAppCatalog;
@@ -145,6 +146,9 @@ public final class RootTweaksActivity extends Activity {
         launcherBadge = addFeatureSection(col, "Launcher", UiTheme.ICON_LAUNCHER, COLOR_LAUNCHER, TweakCatalog.ROOT_LAUNCHER, pinOn);
         sysuiBadge = addFeatureSection(col, "SystemUI", UiTheme.ICON_SYSUI, COLOR_SYSUI, TweakCatalog.ROOT_SYSTEMUI, pinOn);
         wallpaperBadge = addFeatureSection(col, "Wallpapers", UiTheme.ICON_WALLPAPER, COLOR_WALLPAPER, TweakCatalog.ROOT_WALLPAPERS, pinOn);
+        LinearLayout wallpaperCard = (LinearLayout) col.getChildAt(col.getChildCount() - 1);
+        wallpaperCard.addView(ui.cosDivider());
+        wallpaperCard.addView(buildPanoramicAodRow());
         hiddenAppsSection = new HiddenAppsSection(this, ui, new HiddenAppsSection.Host() {
             @Override
             public boolean isAlive() {
@@ -348,34 +352,137 @@ public final class RootTweaksActivity extends Activity {
         tierBox.setOrientation(LinearLayout.VERTICAL);
         tierBox.setPadding(0, 0, ui.dp(8), 0);
         tierBox.addView(ui.text("Flagship unlock tier", 15, ui.textPrimary, ui.medium()));
-        flagshipTierSub = ui.text("Optional · restores unlock anim on lvl 1–2", 12.5f, ui.textSecondary, Typeface.DEFAULT);
+        flagshipTierSub = ui.text("Optional · tap to customize options", 12.5f, ui.textSecondary, Typeface.DEFAULT);
         tierBox.addView(flagshipTierSub);
         tierRow.addView(tierBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         View tierInfo = ui.infoButton(v -> ui.showInfoDialog(
                 "Flagship unlock tier",
-                "Enables all non-persistent flagship overrides and soft-reboots zygote (~10s, closes open apps). Resets on normal reboot:\n\n"
-                        + "• resetprop -n: lightos=false, animationlevel=3, gaussianlevel=3 (unlock anim on lvl 1–2)\n"
-                        + "• resetprop -n: supports_background_blur=1, media_panel_bg_blur=1, enable_rounded_corner=1, disable.volume_blur=0\n"
-                        + "• Bind-mounts patched product & stock com.oplus.app-features.xml\n"
-                        + "• Bind-mounts Weather & Orbuculum assets if staged in /data/adb/recolor_weather_assets",
+                "Enables selected non-persistent flagship overrides and soft-reboots zygote (~10s, closes open apps). Resets on normal reboot:\n\n"
+                        + "• Tier & blur props: lightos=false, animationlevel=3, gaussianlevel=3, blur & rounded corner props\n"
+                        + "• App features XML: product & stock com.oplus.app-features.xml (incl. weather mountain)\n"
+                        + "• Weather & Orbuculum assets: .coz2 files if staged in /data/adb/recolor_weather_assets\n"
+                        + "• OnePlus red 1 clock: system_ext.brand=oneplus + oneplus_red_one_enable=1\n"
+                        + "• All-day AOD XML: removes disable_aod_all_day_mode & video_mode_aod_support",
                 "Temp root", ui.warnColor, ui.warnSoft,
                 "Requires KernelSU resetprop + soft reboot.",
-                "ro.oplus.lightos = false\nro.oplus.display.disable.volume_blur = 0\nro.surface_flinger.supports_background_blur = 1"));
+                "ro.oplus.lightos = false\nro.oplus.image.system_ext.brand = oneplus"));
         LinearLayout.LayoutParams tilp = new LinearLayout.LayoutParams(ui.dp(28), ui.dp(28));
-        tilp.setMarginEnd(ui.dp(6));
+        tilp.setMarginEnd(ui.dp(4));
         tierRow.addView(tierInfo, tilp);
+
+        View tierChevron = ui.chevronView(COLOR_LAUNCHER);
+        LinearLayout.LayoutParams tclp = new LinearLayout.LayoutParams(ui.dp(26), ui.dp(26));
+        tclp.setMarginEnd(ui.dp(6));
+        tierRow.addView(tierChevron, tclp);
 
         flagshipTierSwitch = ui.makeSwitch(Prefs.isFlagshipTierEnabled(this), COLOR_LAUNCHER, (btn, isChecked) -> {
             if (syncingUi) return;
             confirmFlagshipTier(isChecked);
         });
         tierRow.addView(flagshipTierSwitch);
+
+        LinearLayout tierList = new LinearLayout(this);
+        tierList.setOrientation(LinearLayout.VERTICAL);
+        tierList.setVisibility(View.GONE);
+        for (String[] item : FLAGSHIP_OPTIONS) {
+            tierList.addView(ui.cosDivider());
+            LinearLayout sub = new LinearLayout(this);
+            sub.setOrientation(LinearLayout.HORIZONTAL);
+            sub.setGravity(Gravity.CENTER_VERTICAL);
+            sub.setPadding(ui.dp(28), ui.dp(10), ui.dp(18), ui.dp(10));
+            LinearLayout subText = new LinearLayout(this);
+            subText.setOrientation(LinearLayout.VERTICAL);
+            subText.setPadding(0, 0, ui.dp(8), 0);
+            subText.addView(ui.text(item[1], 13.5f, ui.textPrimary, ui.medium()));
+            subText.addView(ui.text(item[2], 11.5f, ui.textTertiary, Typeface.DEFAULT));
+            sub.addView(subText, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            Switch sw = ui.makeSwitch(Prefs.getOpt(this, item[0], true), COLOR_LAUNCHER,
+                    (b, checked) -> Prefs.setOpt(this, item[0], checked));
+            sub.addView(sw);
+            tierList.addView(sub);
+        }
+
+        tierRow.setOnClickListener(v -> {
+            boolean show = tierList.getVisibility() != View.VISIBLE;
+            tierList.setVisibility(show ? View.VISIBLE : View.GONE);
+            tierChevron.animate().rotation(show ? 180f : 0f).setDuration(180).start();
+        });
+
         card.addView(tierRow);
+        card.addView(tierList);
         return card;
     }
 
+    private static final String[][] FLAGSHIP_OPTIONS = {
+            {"flagship_opt_props", "Tier & blur props", "lightos=false, anim/gauss=3, volume & bg blur"},
+            {"flagship_opt_xml", "App features XML", "product & stock overrides + weather mountain"},
+            {"flagship_opt_weather", "Weather & Orbuculum assets", "mounts staged .coz2 live wallpapers"},
+            {"flagship_opt_red1", "OnePlus red 1 clock", "system_ext.brand=oneplus + red_one_enable"},
+            {"flagship_opt_aod", "All-day AOD XML override", "removes disable & video-mode AOD XML flags"}
+    };
+
+    private LinearLayout buildPanoramicAodRow() {
+        LinearLayout aodRow = new LinearLayout(this);
+        aodRow.setOrientation(LinearLayout.HORIZONTAL);
+        aodRow.setGravity(Gravity.CENTER_VERTICAL);
+        aodRow.setPadding(ui.dp(20), ui.dp(14), ui.dp(18), ui.dp(14));
+
+        LinearLayout aodBox = new LinearLayout(this);
+        aodBox.setOrientation(LinearLayout.VERTICAL);
+        aodBox.setPadding(0, 0, ui.dp(8), 0);
+        aodBox.addView(ui.text("Panoramic / Full-screen AOD", 15, ui.textPrimary, ui.medium()));
+        aodBox.addView(ui.text("Persists across reboots · no soft reboot", 12.5f, ui.textSecondary, Typeface.DEFAULT));
+        aodRow.addView(aodBox, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        View aodInfo = ui.infoButton(v -> ui.showInfoDialog(
+                "Panoramic / Full-screen AOD",
+                "Sets persistent Settings.Secure keys immediately without a soft reboot:\n\n"
+                        + "• oplus_keyguard_panoramic_aod_support\n"
+                        + "• panoramic_aod_enable\n"
+                        + "• full_screen_aod\n\n"
+                        + "For all-day non-video-mode AOD, also enable All-day AOD XML override inside Flagship unlock tier.",
+                "Persists", ui.okColor, ui.okSoft,
+                "Reverts immediately when switched off.",
+                "oplus_keyguard_panoramic_aod_support = 1\npanoramic_aod_enable = 1\nfull_screen_aod = 1"));
+        LinearLayout.LayoutParams ailp = new LinearLayout.LayoutParams(ui.dp(28), ui.dp(28));
+        ailp.setMarginEnd(ui.dp(6));
+        aodRow.addView(aodInfo, ailp);
+
+        aodRow.addView(ui.makeSwitch(Prefs.getOpt(this, "root_panoramic_aod", false), COLOR_WALLPAPER, (btn, isChecked) -> {
+            Prefs.setOpt(this, "root_panoramic_aod", isChecked);
+            String val = isChecked ? "1" : "0";
+            String cmd = "settings put secure oplus_keyguard_panoramic_aod_support " + val
+                    + " && settings put secure panoramic_aod_enable " + val
+                    + " && settings put secure full_screen_aod " + val
+                    + " && echo '[SET] Panoramic AOD = " + val + "'";
+            RootRunner.runShellAsync(true, cmd, 10,
+                    line -> runOnUiThread(() -> {
+                        appendLog(line);
+                        appendRawLog(line);
+                    }),
+                    (ok, msg) -> runOnUiThread(() -> {
+                        if (!isAliveUi()) return;
+                        showFeedback(ok
+                                ? (isChecked ? "Panoramic AOD enabled" : "Panoramic AOD disabled")
+                                : "Failed to update Panoramic AOD",
+                                ok ? ui.okColor : ui.errColor);
+                    }));
+        }));
+        return aodRow;
+    }
+
+    private FlagshipTierScript.Options currentFlagshipOptions() {
+        return new FlagshipTierScript.Options(
+                Prefs.getOpt(this, FLAGSHIP_OPTIONS[0][0], true),
+                Prefs.getOpt(this, FLAGSHIP_OPTIONS[1][0], true),
+                Prefs.getOpt(this, FLAGSHIP_OPTIONS[2][0], true),
+                Prefs.getOpt(this, FLAGSHIP_OPTIONS[3][0], true),
+                Prefs.getOpt(this, FLAGSHIP_OPTIONS[4][0], true));
+    }
+
     private void confirmFlagshipTier(boolean enable) {
+        FlagshipTierScript.Options opts = currentFlagshipOptions();
         Dialog dialog = new Dialog(this);
         dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
 
@@ -384,8 +491,8 @@ public final class RootTweaksActivity extends Activity {
         card.addView(ui.text(enable ? "Enable flagship unlock tier?" : "Revert to stock tier?", 18, ui.textPrimary, ui.medium()));
         TextView desc = ui.text(
                 enable
-                        ? "Applies all non-persistent flagship & blur props (lightos=false, animationlevel=3, gaussianlevel=3, disable.volume_blur=0, supports_background_blur=1), bind-mounts patched product & stock app-features.xml + Weather assets, and soft-reboots zygote.\n\nOpen apps will close (~10s). Resets on normal reboot."
-                        : "Unmounts temporary XML/wallpaper overlays, restores stock props (lightos=true, disable.volume_blur=1), and soft-reboots zygote (~10s).",
+                        ? "Applies " + opts.enabledCount() + "/5 selected Flagship tier option(s) and soft-reboots zygote.\n\nUnchecked options are skipped and cleaned up. Open apps will close (~10s). Resets on normal reboot."
+                        : "Unmounts temporary XML/wallpaper overlays, restores stock props (lightos=true, brand, disable.volume_blur=1), resets AOD/red 1 settings, and soft-reboots zygote (~10s).",
                 13.5f, ui.textSecondary, Typeface.DEFAULT);
         desc.setPadding(0, ui.dp(10), 0, 0);
         desc.setLineSpacing(ui.dp(3), 1f);
@@ -414,9 +521,9 @@ public final class RootTweaksActivity extends Activity {
             dialog.dismiss();
             Prefs.setFlagshipTierEnabled(this, enable);
             setBusy(true);
-            appendLog(enable ? "$ enabling flagship unlock tier..." : "$ reverting to stock tier...");
+            appendLog(enable ? "$ enabling flagship unlock tier (" + opts.enabledCount() + "/5)..." : "$ reverting to stock tier...");
             showFeedback(enable ? "Applying resetprop & soft rebooting…" : "Reverting & soft rebooting…", ui.textSecondary);
-            RootRunner.applyFlagshipTierAndSoftReboot(enable,
+            RootRunner.applyFlagshipTierAndSoftReboot(enable, opts,
                     line -> runOnUiThread(() -> {
                         appendLog(line);
                         appendRawLog(line);

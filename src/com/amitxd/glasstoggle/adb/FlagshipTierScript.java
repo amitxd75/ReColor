@@ -1,12 +1,16 @@
 package com.amitxd.glasstoggle.adb;
 
+import com.amitxd.glasstoggle.data.Tweak;
 import com.amitxd.glasstoggle.data.TweakCommands;
 
 public final class FlagshipTierScript {
     private static final String PRODUCT_XML = "/my_product/etc/extension/com.oplus.app-features.xml";
     private static final String STOCK_XML = "/my_stock/etc/extension/com.oplus.app-features.xml";
+    private static final String MULTIMEDIA_XML = "/my_product/etc/permissions/oplus.product.feature_multimedia_unique.xml";
     private static final String PRODUCT_COPY = "/data/adb/recolor_flagship_product.xml";
     private static final String STOCK_COPY = "/data/adb/recolor_flagship_stock.xml";
+    private static final String MULTIMEDIA_COPY = "/data/adb/recolor_flagship_multimedia.xml";
+    private static final String BRAND_BACKUP = "/data/adb/recolor_orig_brand";
     private static final String WP_TARGET = "/my_product/decouping_wallpaper/common/wallpaper_group";
     private static final String WP_MERGED = "/data/adb/recolor_flagship_wallpaper_group";
     private static final String MOUNTINFO = "/proc/1/mountinfo";
@@ -44,13 +48,7 @@ public final class FlagshipTierScript {
             {"com.android.systemui.disable_bouncer_blur_scrim", "boolean:true"}
     };
 
-    private static final String[][] PRODUCT_ADD = {
-            {"com.oplus.wallpapers.home_page_reflection_effect", "boolean:true"},
-            {"com.android.launcher.NEW_RECENTS_VIBRATION", ""},
-            {"com.android.launcher.gc_when_user_present", "boolean:true"},
-            {"com.android.launcher.DISABLE_USE_NEW_LAYOUT", ""},
-            {"com.android.launcher.widget.auto_add_search", ""}
-    };
+    private static final String[][] PRODUCT_ADD = {};
 
     private static final String[][] STOCK_REMOVE = {
             {"com.oplus.wallpapers.wallpaper_blur", "int:1"},
@@ -66,6 +64,37 @@ public final class FlagshipTierScript {
             {"com.oplus.wallpapers.weather_mountain_wallpaper", "boolean:true"}
     };
 
+    private static final String[][] MULTIMEDIA_REMOVE = {
+            {"oplus.software.disable_aod_all_day_mode", ""},
+            {"oplus.software.display.video_mode_aod_support", ""}
+    };
+
+    public static final class Options {
+        public final boolean props;
+        public final boolean xmlFeatures;
+        public final boolean weatherAssets;
+        public final boolean redOneClock;
+        public final boolean panoramicAod;
+
+        public Options(boolean props, boolean xmlFeatures, boolean weatherAssets,
+                       boolean redOneClock, boolean panoramicAod) {
+            this.props = props;
+            this.xmlFeatures = xmlFeatures;
+            this.weatherAssets = weatherAssets;
+            this.redOneClock = redOneClock;
+            this.panoramicAod = panoramicAod;
+        }
+
+        public static Options all() {
+            return new Options(true, true, true, true, true);
+        }
+
+        public int enabledCount() {
+            return (props ? 1 : 0) + (xmlFeatures ? 1 : 0) + (weatherAssets ? 1 : 0)
+                    + (redOneClock ? 1 : 0) + (panoramicAod ? 1 : 0);
+        }
+    }
+
     private static final String[] WEATHER_SEARCH_DIRS = {
             "/data/adb/recolor_weather_assets",
             "/data/adb/modules/coloros_all_in_one/weather/assets",
@@ -75,9 +104,14 @@ public final class FlagshipTierScript {
     private FlagshipTierScript() {}
 
     static String build(boolean enable) {
+        return build(enable, Options.all());
+    }
+
+    static String build(boolean enable, Options opts) {
+        Options selected = opts != null ? opts : Options.all();
         return withSoftRebootLog(
                 enable ? "Flagship unlock tier (enable)" : "Flagship unlock tier (revert)",
-                enable ? buildEnable() : buildDisable(),
+                enable ? buildEnable(selected) : buildDisable(),
                 "setprop ctl.restart zygote");
     }
 
@@ -97,22 +131,89 @@ public final class FlagshipTierScript {
                 + "exit $RC\n";
     }
 
-    private static String buildEnable() {
+    private static final String DELETE_WEATHER_FLAG =
+            "content delete --uri '" + Tweak.APP_FEATURE_URI + "' "
+                    + "--where \"featurename='com.oplus.wallpapers.weather_mountain_wallpaper'\" >/dev/null 2>&1 || true\n";
+
+    private static String cleanupXml(String copy, String target, String label) {
+        return unmountIfBound(copy, target, label)
+                + "rm -f '" + copy + "' '" + copy + ".tmp'\n";
+    }
+
+    private static String buildEnable(Options opts) {
         StringBuilder sb = new StringBuilder();
         sb.append(TweakCommands.RESETPROP_FIND);
         sb.append("if [ -z \"$RP\" ]; then echo \"[ERR] resetprop not found\"; exit 1; fi\n");
         sb.append("ctx_of() { ls -Zd \"$1\" 2>/dev/null | awk 'NR==1{print $1}'; }\n");
-        for (String[] kv : ENABLE_PROPS) {
-            sb.append(setProp(kv[0], kv[1]));
+
+        if (opts.props) {
+            for (String[] kv : ENABLE_PROPS) {
+                sb.append(setProp(kv[0], kv[1]));
+            }
+            sb.append("setprop debug.systemui.gaussblur_level '' 2>/dev/null || true\n");
+            sb.append("setprop debug.systemui.anim_level '' 2>/dev/null || true\n");
+            sb.append("echo \"[DEL] debug.systemui.gaussblur_level\"\n");
+            sb.append("echo \"[DEL] debug.systemui.anim_level\"\n");
+        } else {
+            for (String prop : DELETE_PROPS_ON_RESET) {
+                sb.append("\"$RP\" --delete ").append(prop).append(" >/dev/null 2>&1 || true\n");
+            }
+            for (String[] kv : RESTORE_PROPS_ON_RESET) {
+                sb.append("\"$RP\" -n ").append(kv[0]).append(" ").append(kv[1]).append(" >/dev/null 2>&1 || true\n");
+            }
+            sb.append("echo \"[SKIP] Tier & blur props off\"\n");
         }
-        sb.append("setprop debug.systemui.gaussblur_level '' 2>/dev/null || true\n");
-        sb.append("setprop debug.systemui.anim_level '' 2>/dev/null || true\n");
-        sb.append("echo \"[DEL] debug.systemui.gaussblur_level\"\n");
-        sb.append("echo \"[DEL] debug.systemui.anim_level\"\n");
-        sb.append(patchAndBindXml(PRODUCT_XML, PRODUCT_COPY, "product app-features.xml", PRODUCT_REMOVE, PRODUCT_ADD));
-        sb.append(patchAndBindXml(STOCK_XML, STOCK_COPY, "stock app-features.xml", STOCK_REMOVE, STOCK_ADD));
-        sb.append(mountWeatherAssets());
+
+        if (opts.redOneClock) {
+            sb.append("if [ ! -f '").append(BRAND_BACKUP).append("' ]; then ")
+                    .append("CUR_B=$(getprop ro.oplus.image.system_ext.brand); ")
+                    .append("if [ -n \"$CUR_B\" ] && [ \"$CUR_B\" != \"oneplus\" ]; then ")
+                    .append("echo \"$CUR_B\" > '").append(BRAND_BACKUP).append("'; fi; fi\n");
+            sb.append(setProp("ro.oplus.image.system_ext.brand", "oneplus"));
+            sb.append("settings put system oneplus_red_one_enable 1 >/dev/null 2>&1 && echo \"[SET] oneplus_red_one_enable = 1\" || echo \"[ERR] oneplus_red_one_enable = 1\"\n");
+        } else {
+            sb.append(restoreBrandCmd());
+            sb.append("settings put system oneplus_red_one_enable 0 >/dev/null 2>&1 || true\n");
+            sb.append("echo \"[SKIP] OnePlus red 1 off\"\n");
+        }
+
+        if (opts.panoramicAod) {
+            sb.append("settings put secure oplus_keyguard_panoramic_aod_all_day_support 1 >/dev/null 2>&1 || true\n");
+            sb.append(patchAndBindXml(MULTIMEDIA_XML, MULTIMEDIA_COPY, "multimedia permissions XML",
+                    "</oplus-config>", "oplus-feature", MULTIMEDIA_REMOVE, new String[0][]));
+        } else {
+            sb.append("settings put secure oplus_keyguard_panoramic_aod_all_day_support 0 >/dev/null 2>&1 || true\n");
+            sb.append(cleanupXml(MULTIMEDIA_COPY, MULTIMEDIA_XML, "multimedia XML"));
+            sb.append("echo \"[SKIP] All-day AOD XML off\"\n");
+        }
+
+        if (opts.xmlFeatures) {
+            sb.append(patchAndBindXml(PRODUCT_XML, PRODUCT_COPY, "product app-features.xml",
+                    "</extend_features>", "app_feature", PRODUCT_REMOVE, PRODUCT_ADD));
+            sb.append(patchAndBindXml(STOCK_XML, STOCK_COPY, "stock app-features.xml",
+                    "</extend_features>", "app_feature", STOCK_REMOVE, STOCK_ADD));
+        } else {
+            sb.append(cleanupXml(PRODUCT_COPY, PRODUCT_XML, "product XML"));
+            sb.append(cleanupXml(STOCK_COPY, STOCK_XML, "stock XML"));
+            sb.append(DELETE_WEATHER_FLAG);
+            sb.append("echo \"[SKIP] App features XML off\"\n");
+        }
+
+        if (opts.weatherAssets) {
+            sb.append(mountWeatherAssets());
+        } else {
+            sb.append(unmountIfBound(WP_MERGED, WP_TARGET, "weather assets"));
+            sb.append("rm -rf '").append(WP_MERGED).append("'\n");
+            sb.append("echo \"[SKIP] Weather assets off\"\n");
+        }
         return sb.toString();
+    }
+
+    private static String restoreBrandCmd() {
+        return "if [ -s '" + BRAND_BACKUP + "' ]; then "
+                + "ORIG_B=$(cat '" + BRAND_BACKUP + "'); "
+                + "\"$RP\" -n ro.oplus.image.system_ext.brand \"$ORIG_B\" >/dev/null 2>&1 || true; "
+                + "rm -f '" + BRAND_BACKUP + "'; fi\n";
     }
 
     public static String buildResetCleanup() {
@@ -125,13 +226,16 @@ public final class FlagshipTierScript {
         for (String[] kv : RESTORE_PROPS_ON_RESET) {
             sb.append("  \"$RP\" -n ").append(kv[0]).append(" ").append(kv[1]).append(" >/dev/null 2>&1 || true\n");
         }
+        sb.append("  ").append(restoreBrandCmd());
         sb.append("  echo \"[DEL] restored stock ro.oplus.* & blur props\"\n");
         sb.append("fi\n");
-        sb.append(unmountIfBound(PRODUCT_COPY, PRODUCT_XML, "product XML"));
-        sb.append(unmountIfBound(STOCK_COPY, STOCK_XML, "stock XML"));
+        sb.append("settings put secure oplus_keyguard_panoramic_aod_all_day_support 0 >/dev/null 2>&1 || true\n");
+        sb.append("settings put system oneplus_red_one_enable 0 >/dev/null 2>&1 || true\n");
+        sb.append(DELETE_WEATHER_FLAG);
+        sb.append(cleanupXml(PRODUCT_COPY, PRODUCT_XML, "product XML"));
+        sb.append(cleanupXml(STOCK_COPY, STOCK_XML, "stock XML"));
+        sb.append(cleanupXml(MULTIMEDIA_COPY, MULTIMEDIA_XML, "multimedia XML"));
         sb.append(unmountIfBound(WP_MERGED, WP_TARGET, "weather assets"));
-        sb.append("rm -f '").append(PRODUCT_COPY).append("' '").append(STOCK_COPY)
-                .append("' '").append(PRODUCT_COPY).append(".tmp' '").append(STOCK_COPY).append(".tmp'\n");
         sb.append("rm -rf '").append(WP_MERGED).append("'\n");
         return sb.toString();
     }
@@ -188,13 +292,14 @@ public final class FlagshipTierScript {
     }
 
     private static String patchAndBindXml(String src, String copy, String label,
+                                          String closingTag, String entryTag,
                                           String[][] remove, String[][] add) {
         String tmp = copy + ".tmp";
         return unmountIfBound(copy, src, label)
                 + "if [ -f '" + src + "' ] && [ ! -L '" + src + "' ]; then\n"
                 + "  if ! " + isBoundCheck(copy) + "; then\n"
                 + "    if awk -f - '" + src + "' > '" + tmp + "' <<'EOF' && [ -s '" + tmp + "' ]\n"
-                + buildAwkProgram(remove, add)
+                + buildAwkProgram(closingTag, entryTag, remove, add)
                 + "EOF\n"
                 + "    then\n"
                 + "      chown \"$(stat -c '%u:%g' '" + src + "')\" '" + tmp + "' 2>/dev/null || true\n"
@@ -221,7 +326,8 @@ public final class FlagshipTierScript {
                 + "fi\n";
     }
 
-    private static String buildAwkProgram(String[][] remove, String[][] add) {
+    private static String buildAwkProgram(String closingTag, String entryTag,
+                                          String[][] remove, String[][] add) {
         StringBuilder sb = new StringBuilder();
         for (String[] entry : remove) {
             sb.append("index($0, \"name=\\\"").append(entry[0]).append("\\\"\")");
@@ -233,11 +339,12 @@ public final class FlagshipTierScript {
         for (int i = 0; i < add.length; i++) {
             sb.append("index($0, \"name=\\\"").append(add[i][0]).append("\\\"\") { seen").append(i).append("=1 }\n");
         }
-        sb.append("/<\\/extend_features>/ {\n");
+        String escapedClose = closingTag.replace("/", "\\/");
+        sb.append("/").append(escapedClose).append("/ {\n");
         for (int i = 0; i < add.length; i++) {
             String tag = add[i][1].isEmpty()
-                    ? "<app_feature name=\\\"" + add[i][0] + "\\\"/>"
-                    : "<app_feature name=\\\"" + add[i][0] + "\\\" args=\\\"" + add[i][1] + "\\\"/>";
+                    ? "<" + entryTag + " name=\\\"" + add[i][0] + "\\\"/>"
+                    : "<" + entryTag + " name=\\\"" + add[i][0] + "\\\" args=\\\"" + add[i][1] + "\\\"/>";
             sb.append("  if (!seen").append(i).append(") print \"\\t").append(tag).append("\"\n");
         }
         sb.append("}\n{ print }\n");

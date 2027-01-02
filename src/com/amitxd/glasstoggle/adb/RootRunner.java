@@ -106,12 +106,22 @@ public final class RootRunner {
                 ROOT_CHECK_TIMEOUT_SEC, null));
     }
 
+    public static void runShellAsync(final boolean useRoot, final String script,
+                                     final long timeoutSec, final LogListener logger,
+                                     final GlassRunner.Callback cb) {
+        WORKER.execute(() -> {
+            ShellResult res = execShell(useRoot, script, timeoutSec, logger);
+            if (cb != null) cb.onDone(!res.timedOut && res.exitCode == 0, res.timedOut ? "Timed out" : "");
+        });
+    }
+
     public static void applyFlagshipTierAndSoftReboot(final boolean enable,
+                                                      final FlagshipTierScript.Options opts,
                                                       final LogListener logger,
                                                       final GlassRunner.Callback cb) {
         WORKER.execute(() -> {
             final int[] errs = {0};
-            ShellResult res = execShell(true, FlagshipTierScript.build(enable), 60, line -> {
+            ShellResult res = execShell(true, FlagshipTierScript.build(enable, opts), 60, line -> {
                 if (line.startsWith("[ERR]")) errs[0]++;
                 emit(logger, line);
             });

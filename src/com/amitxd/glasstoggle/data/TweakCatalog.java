@@ -52,56 +52,44 @@ public final class TweakCatalog {
     public static final Tweak[] ROOT_LAUNCHER = {
             Tweak.category("root_launcher_tier_motion",
                     "Tier & motion",
-                    "Tier A+, spring app-open & S-tier animations.",
+                    "Tier A+, high-tier & S-tier animations.",
                     new String[]{
                             "com.android.launcher.animation_level_a_as_a_plus",
-                            "com.android.launcher.support_spring_animation_app_start",
                             "com.android.launcher.DEVICE_LEVEL_HIGH",
                             "com.android.launcher.APP_LAUNCH_S_ANIMATION",
-                            "com.android.launcher.spring_animation_in_anim_thread",
-                            "com.android.launcher.recent_ux_optimization"
+                            "com.android.launcher.spring_animation_in_anim_thread"
                     },
                     new String[]{
                             "boolean:true",
-                            "boolean:true",
-                            "",
                             "",
                             "",
                             ""
                     },
                     new String[]{
                             "Treat tier A as A+",
-                            "Spring app-open",
                             "High-tier device flag",
                             "S-tier app launch",
-                            "Spring anim thread",
-                            "Recents UX polish"
+                            "Spring anim thread"
                     },
                     new String[]{
                             "anim_level 2 only",
-                            "All levels",
-                            "All levels",
                             "All levels",
                             "All levels",
                             "All levels"
                     },
                     new String[]{
                             "Makes Launcher treat anim_level 2 (tier A) as tier A+ (1). Verified in ty8.java: has no effect when anim_level is already 1 or 3.",
-                            "Enables spring physics curve when opening apps. Verified in my.java:463: defaults to true whenever platform animation level is not 1.",
                             "Reports high-tier device flag inside Launcher for flagship visual checks.",
                             "Enables S-tier app-open and close transition animations in Launcher.",
-                            "Runs spring animations on a dedicated animation thread to reduce stutter.",
-                            "Enables newer Recents gesture and layout polish flags in Launcher (also auto-enabled on SDK 37+ when not light OS)."
+                            "Runs spring animations on a dedicated animation thread to reduce stutter."
                     },
                     new String[]{
                             "root_anim_a_as_a_plus",
-                            "root_spring_app_start",
                             "root_launcher_premium",
-                            "root_launcher_motion",
                             "root_launcher_motion",
                             "root_launcher_motion"
                     },
-                    new boolean[]{false, false, false, false, false, false},
+                    new boolean[]{false, false, false, false},
                     null, null, true, false, false),
             Tweak.category("root_launcher_blur",
                     "Launcher blur",
@@ -138,84 +126,45 @@ public final class TweakCatalog {
                     new boolean[]{true},
                     TweakCommands.putSecure("key_recent_style", "stacked"),
                     TweakCommands.deleteSecure("key_recent_style"),
-                    true, false, false),
-            Tweak.category("root_launcher_flags",
-                    "All-in-One launcher flags",
-                    "Recents vibration, GC, layout & search.",
-                    new String[]{
-                            "com.android.launcher.NEW_RECENTS_VIBRATION",
-                            "com.android.launcher.gc_when_user_present",
-                            "com.android.launcher.DISABLE_USE_NEW_LAYOUT",
-                            "com.android.launcher.widget.auto_add_search"
-                    },
-                    new String[]{"", "boolean:true", "", ""},
-                    new String[]{
-                            "New recents vibration",
-                            "GC on unlock",
-                            "Disable new layout",
-                            "Auto-add search widget"
-                    },
-                    new String[]{
-                            "All levels",
-                            "All levels",
-                            "All levels",
-                            "All levels"
-                    },
-                    new String[]{
-                            "Enables the newer Recents haptic vibration flag in Launcher.",
-                            "Requests garbage collection when the user unlocks the device.",
-                            "Disables the alternate new Launcher layout flag.",
-                            "Enables auto-adding the search widget in Launcher."
-                    },
-                    new String[]{
-                            "root_launcher_flags", "root_launcher_flags",
-                            "root_launcher_flags", "root_launcher_flags"
-                    },
-                    new boolean[]{false, false, false, false},
-                    null, null, true, false, false)
+                    true, false, false)
     };
 
     public static final Tweak[] ROOT_SYSTEMUI = {
             Tweak.category("root_sysui_effects",
                     "Live Alerts & rim",
-                    "Edge glow, metaball, texture & shade rim.",
+                    "Edge glow, texture & shade rim.",
                     new String[]{
                             "com.oplus.systemui.livealert_effect_light.enable",
-                            "com.android.systemui.notification_capsule_meta_ball",
                             "com.oplus.appcompat.texture_effect.Enable",
                             "com.oplus.systemui.enable_lightfeature_notificationshade",
                             "com.android.systemui.kg_light_os_level"
                     },
-                    new String[]{"boolean:true", "boolean:true", "boolean:true", "boolean:true", "int:0"},
+                    new String[]{"boolean:true", "boolean:true", "boolean:true", "int:0"},
                     new String[]{
                             "Live Alerts edge glow",
-                            "Capsule metaball",
                             "Texture & light effect",
                             "Shade & capsule rim",
                             "Disable Keyguard Light-OS"
                     },
                     new String[]{
                             "Needs base blur",
-                            "All levels",
                             "anim_level 1–2",
                             "anim_level 1–2",
                             "All levels"
                     },
                     new String[]{
                             "Adds dynamic edge-light glow around Live Alerts / Dynamic Island capsules when blur/light effects are active.",
-                            "Verified in NotificationFeatureOption.java:336: defaults to true on stock ColorOS whenever classic_anim_level != 2. Safe on all levels.",
                             "Verified in COUIMaterialStateManager.java:289: strictly disabled when anim_level is 3 or higher. Requires anim_level 1 or 2.",
                             "Adds rim highlight & translucent tint on shade/capsules and sets system_material_stroke_enable = 1 (gated by anim_level 1–2 in COUIMaterialStateManager).",
                             "Sets kg_light_os_level = int:0 (stock is int:1 on RMX5070). Verified in FeatureOption.java:389 and SmoothTransitionController: disables Keyguard Light-OS mode."
                     },
                     new String[]{
                             "root_livealert_effects",
-                            "root_livealert_effects",
                             "root_texture_effect",
                             "root_notif_lightfeature",
                             "root_kg_light_os"
                     },
-                    new boolean[]{true, true, true, true, false},
+                    new boolean[]{true, true, true, false},
                     TweakCommands.putSystem("system_material_stroke_enable", "1"),
                     null,
                     false, true, true),
@@ -272,9 +221,7 @@ public final class TweakCatalog {
                             "com.oplus.wallpapers.wallpaper_blur",
                             "com.oplus.wallpapers.os_version_type",
                             "com.oplus.wallpapers.online_wallpaper",
-                            "com.oplus.wallpapers.online_theme",
-                            "com.oplus.wallpapers.weather_mountain_wallpaper",
-                            "com.oplus.wallpapers.home_page_reflection_effect"
+                            "com.oplus.wallpapers.online_theme"
                     },
                     new String[]{
                             "boolean:true",
@@ -285,8 +232,6 @@ public final class TweakCatalog {
                             "boolean:true",
                             "int:2",
                             "String:FULL_WEIGHT",
-                            "boolean:true",
-                            "boolean:true",
                             "boolean:true",
                             "boolean:true"
                     },
@@ -300,9 +245,7 @@ public final class TweakCatalog {
                             "Wallpaper blur (lvl 2)",
                             "FULL_WEIGHT tier",
                             "Online wallpapers",
-                            "Online themes",
-                            "Weather mountain",
-                            "Home reflection effect"
+                            "Online themes"
                     },
                     new String[]{
                             "All levels",
@@ -314,8 +257,6 @@ public final class TweakCatalog {
                             "All levels",
                             "All levels",
                             "All levels",
-                            "All levels",
-                            "Needs assets",
                             "All levels"
                     },
                     new String[]{
@@ -328,20 +269,16 @@ public final class TweakCatalog {
                             "Raises wallpaper blur tier flag to int:2 (adds wallpaper blur slider options).",
                             "Sets wallpaper app OS tier flag to String:FULL_WEIGHT for flagship UI paths.",
                             "Enables online wallpaper catalog entry in the wallpaper app.",
-                            "Enables online theme store entry in the wallpaper app.",
-                            "Enables Weather live wallpaper entry (requires coe2_coz_weather assets mounted via Flagship mode).",
-                            "Enables Flux home page reflection effect flag."
+                            "Enables online theme store entry in the wallpaper app."
                     },
                     new String[]{
                             "root_wp_all", "root_wp_all", "root_wp_all",
                             "root_wp_all", "root_wp_all", "root_wp_all", "root_wp_all",
-                            "root_wp_all", "root_wp_all", "root_wp_all",
-                            "root_wp_all", "root_wp_all"
+                            "root_wp_all", "root_wp_all", "root_wp_all"
                     },
                     new boolean[]{
                             false, false, false, false, false,
-                            false, false, false, false, false,
-                            false, false
+                            false, false, false, false, false
                     },
                     null, null, true, true, false)
     };
