@@ -112,39 +112,78 @@ public final class GlassRunner {
                                   final ProgressListener progress, final OutputListener output,
                                   final Callback cb) {
         final Context appCtx = ctx.getApplicationContext();
+        String cmd = TweakCommands.buildAdbCommand(appCtx, enable);
+        runStepsAsync(appCtx,
+                new String[]{enable ? "Applying selected tweaks" : "Resetting selected tweaks"},
+                new String[]{cmd},
+                new int[]{15},
+                null,
+                progress,
+                output,
+                (ok, msg) -> {
+                    if (ok) {
+                        Prefs.setBootTargetEnabled(appCtx, enable);
+                        boolean rooted = RootRunner.isRootAvailable();
+                        msg = enable
+                                ? (rooted ? "Enabled via root • SystemUI restarting" : "Enabled • SystemUI restarting")
+                                : (rooted ? "Disabled via root • SystemUI restarting" : "Disabled • SystemUI restarting");
+                    }
+                    if (cb != null) cb.onDone(ok, msg);
+                    if (exitAfter) System.exit(0);
+                });
+    }
+
+    public interface StepProgressListener {
+        void onStepProgress(int index, int total, String label);
+    }
+
+    public static void runStepsAsync(final Context ctx, final String[] labels, final String[] cmds,
+                                     final int[] timeouts, final StepProgressListener stepProgress,
+                                     final ProgressListener progress, final OutputListener output,
+                                     final Callback cb) {
+        final Context appCtx = ctx.getApplicationContext();
         new Thread(() -> {
             boolean ok = false;
             String msg;
             boolean turnedOnWifiAdb = false;
             AdbManager mgr = null;
+            int total = cmds.length;
+            int completed = 0;
             try {
                 if (RootRunner.isRootAvailable()) {
-                    step(progress, enable ? "Applying via root…" : "Resetting via root…");
-                    String cmd = TweakCommands.buildAdbCommand(appCtx, enable);
-                    if (output != null) output.onOutput("$ su -c " + cmd);
-                    RootRunner.ShellResult res = RootRunner.execShell(true, cmd + "\n", 15, line -> {
-                        if (output != null) output.onOutput(line);
-                    });
-                    if (res.timedOut) {
-                        throw new IllegalStateException("su timed out");
+                    step(progress, "Running via root…");
+                    for (int i = 0; i < total; i++) {
+                        String label = labels[i];
+                        if (stepProgress != null) stepProgress.onStepProgress(i, total, label);
+                        if (output != null) output.onOutput("[STEP " + (i + 1) + "/" + total + "] " + label);
+                        int timeout = (timeouts != null && i < timeouts.length) ? timeouts[i] : 120;
+                        RootRunner.ShellResult res = RootRunner.execShell(true, cmds[i] + "\n", timeout, line -> {
+                            if (output != null && line != null && !line.trim().isEmpty()) output.onOutput(line);
+                        });
+                        if (res.timedOut) {
+                            throw new IllegalStateException(label + " timed out");
+                        }
+                        if (res.exitCode != 0) {
+                            if (total == 1) {
+                                throw new IllegalStateException("su exited with code " + res.exitCode);
+                            }
+                            if (output != null) {
+                                output.onOutput("[WARN] " + label + " exited with code " + res.exitCode);
+                            }
+                        }
+                        completed = i + 1;
                     }
-                    if (res.exitCode != 0) {
-                        throw new IllegalStateException("su exited with code " + res.exitCode);
-                    }
-                    Prefs.setBootTargetEnabled(appCtx, enable);
                     ok = true;
-                    msg = enable ? "Enabled via root • SystemUI restarting" : "Disabled via root • SystemUI restarting";
+                    msg = "Done · " + completed + "/" + total + " tasks (via root)";
                     if (cb != null) cb.onDone(ok, msg);
-                    if (exitAfter) System.exit(0);
                     return;
                 }
 
-                if (hasWriteSecure(appCtx)) {
-                    if (Settings.Global.getInt(appCtx.getContentResolver(), "adb_wifi_enabled", 0) == 0) {
-                        step(progress, "Turning Wireless debugging on…");
-                        Settings.Global.putInt(appCtx.getContentResolver(), "adb_wifi_enabled", 1);
-                        turnedOnWifiAdb = true;
-                    }
+                if (hasWriteSecure(appCtx)
+                        && Settings.Global.getInt(appCtx.getContentResolver(), "adb_wifi_enabled", 0) == 0) {
+                    step(progress, "Turning Wireless debugging on…");
+                    Settings.Global.putInt(appCtx.getContentResolver(), "adb_wifi_enabled", 1);
+                    turnedOnWifiAdb = true;
                 }
 
                 step(progress, "Finding local ADB port…");
@@ -162,18 +201,22 @@ public final class GlassRunner {
                     step(progress, "Granting permissions…");
                     mgr.execShell(bootstrapCommand(appCtx.getPackageName()));
                 }
-                String cmd = TweakCommands.buildAdbCommand(appCtx, enable);
-                if (output != null) output.onOutput("$ " + cmd);
-                step(progress, enable ? "Applying selected tweaks…" : "Resetting selected tweaks…");
-                String out = mgr.execShell(cmd);
-                if (output != null && out != null && !out.trim().isEmpty()) {
-                    for (String line : out.trim().split("\\r?\\n")) {
-                        if (!line.trim().isEmpty()) output.onOutput(line.trim());
+
+                for (int i = 0; i < total; i++) {
+                    String label = labels[i];
+                    if (stepProgress != null) stepProgress.onStepProgress(i, total, label);
+                    step(progress, "Running " + (i + 1) + "/" + total + ": " + label);
+                    if (output != null) output.onOutput("[STEP " + (i + 1) + "/" + total + "] " + label);
+                    String out = mgr.execShell(cmds[i]);
+                    if (output != null && out != null && !out.trim().isEmpty()) {
+                        for (String line : out.trim().split("\\r?\\n")) {
+                            if (!line.trim().isEmpty()) output.onOutput(line.trim());
+                        }
                     }
+                    completed = i + 1;
                 }
-                Prefs.setBootTargetEnabled(appCtx, enable);
                 ok = true;
-                msg = enable ? "Enabled • SystemUI restarting" : "Disabled • SystemUI restarting";
+                msg = "Done · " + completed + "/" + total + " tasks";
             } catch (Throwable t) {
                 if (isPairingError(t)) {
                     Prefs.setPaired(appCtx, false);
@@ -191,9 +234,6 @@ public final class GlassRunner {
                 }
             }
             if (cb != null) cb.onDone(ok, msg);
-            if (exitAfter) {
-                System.exit(0);
-            }
         }).start();
     }
 

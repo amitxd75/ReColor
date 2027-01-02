@@ -44,6 +44,7 @@ public final class MainActivity extends Activity {
     private boolean ignoreSwitch = false;
     private boolean rootReady = false;
     private TextView adbBadge;
+    private TextView optBadge;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -248,6 +249,20 @@ public final class MainActivity extends Activity {
                 }));
         adbBadge = outBadge[0];
         card.addView(ui.cosDivider());
+        TextView[] outOptBadge = new TextView[1];
+        card.addView(ui.navRow(
+                "Optimize",
+                "ART cleanup, TRIM & conflict check",
+                "No root",
+                ui.okColor,
+                ui.okSoft,
+                outOptBadge,
+                v -> {
+                    startActivity(new Intent(this, OptimizeActivity.class));
+                    overridePendingTransition(android.R.anim.fade_in, android.R.anim.fade_out);
+                }));
+        optBadge = outOptBadge[0];
+        card.addView(ui.cosDivider());
         card.addView(ui.navRow(
                 "View root tweaks",
                 TweakCatalog.rootTotalCount() + " grouped flags & anim_level",
@@ -313,6 +328,9 @@ public final class MainActivity extends Activity {
 
         if (adbBadge != null) {
             adbBadge.setText(rootReady ? "Via root" : "No root");
+        }
+        if (optBadge != null) {
+            optBadge.setText(rootReady ? "Via root" : "No root");
         }
 
         if (rootReady) {
