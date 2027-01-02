@@ -69,8 +69,8 @@ public final class TweakCommands {
 
     static String setDebugPropIfStock(String prop, String onValue, String offValue) {
         String name = prop.substring(prop.lastIndexOf('.') + 1);
-        return "L=$(getprop persist.sys.oplus.anim_level); LO=$(getprop ro.oplus.lightos); "
-                + "case \"$L:$LO\" in 1:*|2:*|*:false) setprop " + prop + " " + offValue
+        return "L=$(getprop persist.sys.oplus.anim_level); "
+                + "case \"$L\" in 1|2) setprop " + prop + " " + offValue
                 + "; echo '[DEL] " + name + "';; *) setprop " + prop + " " + onValue + ";; esac";
     }
 
@@ -202,11 +202,11 @@ public final class TweakCommands {
         }
 
         if (enable) {
-            sb.append("L=$(getprop persist.sys.oplus.anim_level); LO=$(getprop ro.oplus.lightos)\n");
-            sb.append("if [ \"$L\" = \"1\" ] || [ \"$L\" = \"2\" ] || [ \"$LO\" = \"false\" ]; then\n");
+            sb.append("L=$(getprop persist.sys.oplus.anim_level)\n");
+            sb.append("if [ \"$L\" = \"1\" ] || [ \"$L\" = \"2\" ]; then\n");
             sb.append("  setprop debug.systemui.gaussblur_level '' 2>/dev/null || true\n");
             sb.append("  setprop debug.systemui.anim_level '' 2>/dev/null || true\n");
-            sb.append("  echo \"[DEL] debug.systemui.gaussblur_level / anim_level (anim_level=$L, lightos=$LO)\"\n");
+            sb.append("  echo \"[DEL] debug.systemui.gaussblur_level / anim_level (anim_level=$L)\"\n");
             sb.append("fi\n");
         }
         if (needsBlur) {

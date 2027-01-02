@@ -52,14 +52,14 @@ public final class OptimizeActivity extends Activity {
                     "opt_sys_conflicts",
                     "Prop conflict cleanup",
                     "Clear redundant debug.systemui.* props",
-                    "Checks persist.sys.oplus.anim_level and ro.oplus.lightos; clears debug.systemui.gaussblur_level and debug.systemui.anim_level when on anim_level 1–2 or Flagship tier.",
+                    "Checks persist.sys.oplus.anim_level; clears debug.systemui.gaussblur_level and debug.systemui.anim_level when on anim_level 1–2.",
                     true,
                     30,
-                    "L=$(getprop persist.sys.oplus.anim_level); LO=$(getprop ro.oplus.lightos); "
-                            + "if [ \"$L\" = \"1\" ] || [ \"$L\" = \"2\" ] || [ \"$LO\" = \"false\" ]; then "
+                    "L=$(getprop persist.sys.oplus.anim_level); "
+                            + "if [ \"$L\" = \"1\" ] || [ \"$L\" = \"2\" ]; then "
                             + "setprop debug.systemui.gaussblur_level ''; setprop debug.systemui.anim_level ''; "
-                            + "echo \"[OK] Cleared conflicting debug.systemui props (anim_level=$L, lightos=$LO)\"; "
-                            + "else echo \"[OK] No prop conflicts (anim_level=$L, lightos=$LO)\"; fi"),
+                            + "echo \"[OK] Cleared conflicting debug.systemui props (anim_level=$L)\"; "
+                            + "else echo \"[OK] No prop conflicts (anim_level=$L)\"; fi"),
             new OptItem(
                     "opt_sys_art_cleanup",
                     "Clean obsolete ART files",
